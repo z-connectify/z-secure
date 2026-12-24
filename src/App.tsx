@@ -9,6 +9,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom
 import { VaultProvider, useVault } from './context/VaultContext';
 import { useTheme } from './hooks/useTheme';
 import { ToastStack } from './components/CommonUI';
+import { DrivePermissionGate } from './components/DrivePermissionGate';
 import { VaultShell } from './components/VaultShell';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
@@ -40,18 +41,21 @@ const FullScreenLoader: React.FC<{ message?: string }> = ({ message = 'Loading z
 );
 
 const RequireAuth: React.FC = () => {
-  const { authReady, user } = useVault();
+  const { authReady, user, drivePermissionDenied } = useVault();
   if (!authReady) return <FullScreenLoader message="Checking session..." />;
   if (!user) return <Navigate to="/auth" replace />;
+  if (drivePermissionDenied) return <DrivePermissionGate />;
   return <Outlet />;
 };
 
 const RequireUnlockedVault: React.FC = () => {
-  const { authReady, user, isLoadingVault, hasVault, isUnlocked } = useVault();
+  const { authReady, user, drivePermissionDenied, isLoadingVault, hasVault, isUnlocked } =
+    useVault();
   if (!authReady || isLoadingVault) {
     return <FullScreenLoader message="Preparing encrypted vault..." />;
   }
   if (!user) return <Navigate to="/auth" replace />;
+  if (drivePermissionDenied) return <DrivePermissionGate />;
   if (!hasVault) return <Navigate to="/onboarding" replace />;
   if (!isUnlocked) return <Navigate to="/unlock" replace />;
   return <VaultShell />;

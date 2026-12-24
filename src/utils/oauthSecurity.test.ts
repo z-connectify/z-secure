@@ -4,6 +4,7 @@ import {
   assertLeastPrivilegeDriveScope,
   DRIVE_FILE_SCOPE,
   getEnforcedDriveScope,
+  hasGrantedDriveFileScope,
 } from './oauthSecurity';
 
 describe('Least-privilege Google Drive OAuth & URL confinement guards', () => {
@@ -53,5 +54,18 @@ describe('Least-privilege Google Drive OAuth & URL confinement guards', () => {
       assertGoogleDriveApiUrl('https://www.googleapis.com/gmail/v1/users/me/messages')
     ).toThrow(/disallowed path/i);
     expect(() => assertGoogleDriveApiUrl('not-a-url')).toThrow(/invalid/i);
+  });
+
+  it('checks exact drive.file token membership without substring spoofing', () => {
+    expect(hasGrantedDriveFileScope(DRIVE_FILE_SCOPE)).toBe(true);
+    expect(
+      hasGrantedDriveFileScope(`  openid   email\n${DRIVE_FILE_SCOPE}  profile  `)
+    ).toBe(true);
+    expect(hasGrantedDriveFileScope('openid email profile')).toBe(false);
+    expect(hasGrantedDriveFileScope('')).toBe(false);
+    expect(hasGrantedDriveFileScope(null)).toBe(false);
+    expect(hasGrantedDriveFileScope(undefined)).toBe(false);
+    expect(hasGrantedDriveFileScope(`${DRIVE_FILE_SCOPE}.readonly`)).toBe(false);
+    expect(hasGrantedDriveFileScope(`${DRIVE_FILE_SCOPE}x`)).toBe(false);
   });
 });

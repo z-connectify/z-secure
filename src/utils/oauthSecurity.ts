@@ -25,6 +25,18 @@ export function getEnforcedDriveScope(): string {
 }
 
 /**
+ * Returns true only when the space-delimited OAuth scope string contains the exact
+ * `https://www.googleapis.com/auth/drive.file` token (prevents substring spoofing).
+ */
+export function hasGrantedDriveFileScope(scopeString: string | undefined | null): boolean {
+  if (typeof scopeString !== 'string' || !scopeString.trim()) {
+    return false;
+  }
+  const tokens = scopeString.trim().split(/\s+/);
+  return tokens.includes(DRIVE_FILE_SCOPE);
+}
+
+/**
  * Validates that a space-delimited OAuth scope string returned by Google grants
  * `drive.file` and contains zero broader Drive scopes (such as `drive`, `drive.readonly`,
  * `drive.metadata`, or `drive.scripts`).

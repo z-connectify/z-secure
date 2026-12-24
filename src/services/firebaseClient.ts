@@ -39,6 +39,7 @@ import {
   assertLeastPrivilegeDriveScope,
   DRIVE_FILE_SCOPE,
   getEnforcedDriveScope,
+  hasGrantedDriveFileScope,
 } from '../utils/oauthSecurity';
 
 export { DRIVE_FILE_SCOPE };
@@ -157,14 +158,17 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
 function buildGoogleProvider(
   requestDriveScope: boolean,
   selectAccount = true,
-  loginHint?: string
+  loginHint?: string,
+  forceConsent = false
 ): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   if (requestDriveScope) {
     provider.addScope(getEnforcedDriveScope());
   }
   const customParams: Record<string, string> = {};
-  if (selectAccount) {
+  if (forceConsent) {
+    customParams.prompt = 'consent';
+  } else if (selectAccount) {
     customParams.prompt = 'select_account';
   }
   const normalizedHint = loginHint?.trim().toLowerCase();
@@ -178,31 +182,112 @@ function buildGoogleProvider(
 }
 
 /**
- * Primary Google Sign-In via popup. Requests least-privilege drive.file scope so
- * the user can immediately sync their encrypted vault.
+ * Verifies an OAuth access token actually carries the `drive.file` scope using BOTH:
+ * 1. POST https://oauth2.googleapis.com/tokeninfo (token in form body, never URL query string)
+ * 2. GET https://www.googleapis.com/drive/v3/about (Bearer header)
+ */
+export async function verifyDriveScopeGrant(accessToken: string | null): Promise<{
+  granted: boolean;
+  driveOwnerEmail: string | null;
+}> {
+  if (!accessToken) {
+    return { granted: false, driveOwnerEmail: null };
+  }
+
+  let tokeninfoOk = false;
+  try {
+    const body = new URLSearchParams({ access_token: accessToken });
+    const tokenRes = await fetch('https://oauth2.googleapis.com/tokeninfo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    if (tokenRes.ok) {
+      const info = (await tokenRes.json()) as { scope?: unknown };
+      tokeninfoOk =
+        typeof info.scope === 'string' && hasGrantedDriveFileScope(info.scope);
+    }
+  } catch {
+    tokeninfoOk = false;
+  }
+
+  if (!tokeninfoOk) {
+    return { granted: false, driveOwnerEmail: null };
+  }
+
+  try {
+    const aboutUrl = assertGoogleDriveApiUrl(
+      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'
+    );
+    const aboutRes = await fetch(aboutUrl.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!aboutRes.ok) {
+      return { granted: false, driveOwnerEmail: null };
+    }
+    const data = (await aboutRes.json()) as { user?: { emailAddress?: unknown } };
+    const email =
+      typeof data?.user?.emailAddress === 'string' ? data.user.emailAddress : null;
+    return { granted: true, driveOwnerEmail: email };
+  } catch {
+    return { granted: false, driveOwnerEmail: null };
+  }
+}
+
+/**
+ * Primary Google Sign-In via popup. Requests least-privilege drive.file scope and
+ * verifies the user actually checked the Google Drive consent box before caching the token.
  */
 export async function signInWithGoogle(options?: {
   requestDriveScope?: boolean;
   selectAccount?: boolean;
   loginHint?: string;
-}): Promise<{ user: User; accessToken: string | null; driveOwnerEmail: string | null }> {
+  forceConsent?: boolean;
+}): Promise<{
+  user: User;
+  accessToken: string | null;
+  driveOwnerEmail: string | null;
+  drivePermissionGranted: boolean;
+}> {
   isSigningIn = true;
   try {
+    const requestDriveScope = options?.requestDriveScope ?? true;
     const provider = buildGoogleProvider(
-      options?.requestDriveScope ?? true,
+      requestDriveScope,
       options?.selectAccount ?? true,
-      options?.loginHint
+      options?.loginHint,
+      options?.forceConsent ?? false
     );
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken ?? null;
-    const driveOwnerEmail = result.user.email ?? null;
-    if (accessToken) {
+
+    let drivePermissionGranted = false;
+    let driveOwnerEmail: string | null = result.user.email ?? null;
+
+    if (requestDriveScope) {
+      const check = await verifyDriveScopeGrant(accessToken);
+      drivePermissionGranted = check.granted;
+      if (check.granted && accessToken) {
+        cachedDriveAccessToken = accessToken;
+        driveOwnerEmail = check.driveOwnerEmail ?? driveOwnerEmail;
+        cachedDriveOwnerEmail = driveOwnerEmail;
+      } else {
+        // Strictly discard under-scoped tokens
+        cachedDriveAccessToken = null;
+      }
+    } else if (accessToken) {
       cachedDriveAccessToken = accessToken;
       cachedDriveOwnerEmail = driveOwnerEmail;
     }
+
     await ensureMemberDirectoryRecord(result.user);
-    return { user: result.user, accessToken, driveOwnerEmail };
+    return {
+      user: result.user,
+      accessToken: drivePermissionGranted ? accessToken : null,
+      driveOwnerEmail,
+      drivePermissionGranted,
+    };
   } finally {
     isSigningIn = false;
   }
@@ -394,7 +479,12 @@ export async function connectOrSwitchGoogleDrive(
   }
 
   const currentUser = auth.currentUser;
-  const provider = buildGoogleProvider(true, selectAccount);
+  const provider = buildGoogleProvider(
+    true,
+    selectAccount,
+    currentUser?.email ?? undefined,
+    true
+  );
   let result;
   if (
     currentUser &&
@@ -409,8 +499,15 @@ export async function connectOrSwitchGoogleDrive(
   if (!credential?.accessToken) {
     throw new Error('Google Drive authorization did not return an access token.');
   }
+  const check = await verifyDriveScopeGrant(credential.accessToken);
+  if (!check.granted) {
+    cachedDriveAccessToken = null;
+    throw new Error(
+      'Google Drive permission was not granted. Please check the Google Drive access box on the consent screen.'
+    );
+  }
   cachedDriveAccessToken = credential.accessToken;
-  cachedDriveOwnerEmail = result.user.email ?? cachedDriveOwnerEmail;
+  cachedDriveOwnerEmail = check.driveOwnerEmail ?? result.user.email ?? cachedDriveOwnerEmail;
   return {
     accessToken: credential.accessToken,
     driveOwnerEmail: cachedDriveOwnerEmail,
