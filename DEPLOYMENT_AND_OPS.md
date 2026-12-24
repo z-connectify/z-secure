@@ -3,7 +3,7 @@
 > **Domain:** `https://z-secure.info`  
 > **Repository:** `z-connectify` (Private GitHub Repository)  
 > **Hosting Standard:** Cloudflare Pages (`DEPLOY-001` / `DEC-04`)  
-> **Backend Services:** Firebase Authentication + Cloud Firestore (`members/{uid}` & `admins/{uid}`) + User-Owned Google Drive API v3 (`drive.file`)  
+> **Backend Services:** Firebase Authentication + Cloud Firestore (`members/{uid}`, `syncMeta/{uid}`, & `admins/{uid}`) + User-Owned Google Drive API v3 (`drive.file`)  
 > **Designated Admin Identity:** `avijit.connectify@gmail.com` (`ADMIN-002` / `DEC-07`)
 
 ---
@@ -17,13 +17,12 @@ z-secure is a static client-side SPA + PWA. **NEVER place server secrets, OAuth 
 | `VITE_APP_DOMAIN` | Optional | Public | Canonical domain (`https://z-secure.info`) |
 | `VITE_GOOGLE_OAUTH_CLIENT_ID` | Recommended for Prod | Public OAuth Web Client ID | Enables isolated Google Identity Services (GIS) `drive.file` token requests so users can connect a **different** Google Drive account without changing their Firebase Auth identity (`AUTH-003`). When omitted, z-secure falls back to Firebase Google popup with an explicit account-switch notice. |
 
-### Local & CI Build Commands
+### Local & CI Build Commands (Bun)
 ```bash
-npm ci
-npm run lint        # TypeScript strict check (tsc --noEmit)
-npx vitest run      # Crypto, Drive Sync, Backup, Merge & Security tests
-npx eslint firestore.rules
-npm run build       # Produces static bundle + PWA manifest + Workbox SW in dist/
+bun install --frozen-lockfile
+bun run lint        # Runs typecheck + ESLint (src, vite.config.ts) + ESLint (firestore.rules)
+bun run test        # Vitest: Crypto, Drive Sync, SyncManager OCC/backoff, Backup, Merge & OAuth
+bun run build       # Produces static bundle + PWA manifest + Workbox SW in dist/
 ```
 
 ---
@@ -35,9 +34,9 @@ npm run build       # Produces static bundle + PWA manifest + Workbox SW in dist
    - Select private repository `z-connectify` and production branch (`main`).
 2. **Build Settings:**
    - **Framework preset:** Vite
-   - **Build command:** `npm run build`
+   - **Build command:** `bun run build`
    - **Build output directory:** `dist`
-   - **Node.js version:** `20` (`NODE_VERSION=20`)
+   - **Bun version:** `1.4.x` (matches `bun.lock` and `.github/workflows/ci.yml`)
    - **Environment variables (Production & Preview):**
      - `VITE_APP_DOMAIN=https://z-secure.info`
      - `VITE_GOOGLE_OAUTH_CLIENT_ID=<your-public-google-oauth-web-client-id>.apps.googleusercontent.com`
@@ -70,11 +69,12 @@ npm run build       # Produces static bundle + PWA manifest + Workbox SW in dist
 4. **Deploy Firestore Security Rules (`firestore.rules`):**
    - Validate before deploy:
      ```bash
-     npx eslint firestore.rules
+     bun run lint:rules
      ```
    - Deploy rules via Firebase CLI (`firebase deploy --only firestore:rules`) or AI Studio Firebase deploy tool.
    - **Rule Guarantees Verified:**
      - `members/{uid}` accepts strictly `{ displayName, joinedAt }` (`hasOnly`), requires `email_verified == true`, requires `joinedAt == request.time` on create, and makes `joinedAt` immutable on update.
+     - `syncMeta/{uid}` is strictly owner-only (`request.auth.uid == uid`), disables `list`, accepts strictly `{ version, updatedAt }` (`hasOnly`), enforces `updatedAt == request.time`, and requires monotonic `version > existing().version` on update (zero banking data, keys, emails, or Drive IDs).
      - `admins/{uid}` is strictly read-only for the owner (`request.auth.uid == uid`) and **denies all client writes (`create`/`update`/`delete`)**.
      - All unlisted paths fall into the default-deny catch-all.
 
@@ -157,3 +157,15 @@ While `firestore.rules` includes a verified Google Sign-In bootstrap fallback fo
 - **Clipboard History:** Best-effort clipboard clearing overwrites the active clipboard after the configured timer while the tab is focused, but OS-level clipboard history managers (Windows Clipboard History, macOS utilities, mobile keyboards) may retain copied values.
 - **6-Digit PIN Offline Strength:** A 6-digit numeric PIN (`1,000,000` combinations) protected by PBKDF2-HMAC-SHA-256 (`600,000` iterations) is vulnerable to determined offline GPU brute-force attacks if an attacker obtains `vault.json` or a `.zsecure` file. Users requiring strong offline brute-force resistance should enable **Strong Passphrase Mode** (`>= 12` chars, 3 character classes).
 - **Non-PCI-DSS Personal Vault:** z-secure is a personal credential manager, not a PCI-DSS certified payment processor. CVV and ATM PIN storage are opt-in only with explicit risk disclosure and are unconditionally excluded from printable sheets, previews, search, and Safe Share.
+
+---
+
+## 9. Launch Readiness Checklist (Phase 4)
+
+- [x] **Build & CI Stability:** `bun install --frozen-lockfile`, `bun run lint`, `bun run test` (47 tests across 6 suites), and `bun run build` pass with zero errors and zero warnings.
+- [x] **Security & Zero-Knowledge Hardening:** `drive.file` runtime scope allowlist, constant-time Recovery Key verification, strict `firestore.rules` (`members/{uid}`, `syncMeta/{uid}`, `admins/{uid}`, default deny) deployed.
+- [x] **Privacy & Console Hygiene:** Zero mock vault data, zero hardcoded test accounts, and sanitized console logging (no UIDs, emails, provider info, or raw Firestore error payloads emitted).
+- [x] **Sync Stability & Recovery:** Monotonic OCC version tracking, Web Locks + `BroadcastChannel` cross-tab coordination, offline queue pause/auto-drain, equal-jitter backoff retries, inline `401`/`403` reconnect banners, and `AppErrorBoundary` safe recovery.
+- [x] **High-Trust UI Alignment:** Unboxed zero-pill `AES-256-GCM` encryption status, last Drive sync timestamp, and zero-server-financial-data notice in Vault shell footer, Sync Health, and Settings.
+- [ ] **Operator Pre-Launch Actions (External):** Configure `VITE_GOOGLE_OAUTH_CLIENT_ID` on Cloudflare Pages, add `z-secure.info` to Firebase Authorized Domains and Google OAuth Authorized Origins, move Google OAuth consent screen to **In Production**, verify live `public/_headers` via `curl`, and provision explicit `admins/<UID>` doc for `avijit.connectify@gmail.com`.
+

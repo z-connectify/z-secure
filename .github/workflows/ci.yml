@@ -11,16 +11,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: TypeScript typecheck
-        run: npx tsc --noEmit
+          bun-version: latest
+
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript strict typecheck
+        run: bun run typecheck
+
+      - name: ESLint (TypeScript & React Hooks)
+        run: bun run lint:eslint
+
       - name: Firestore Security Rules lint
-        run: npx eslint firestore.rules
-      - name: Web Crypto & Safe Share unit tests
-        run: npx vitest run
+        run: bun run lint:rules
+
+      - name: Web Crypto, Drive Sync & Safe Share unit tests
+        run: bun run test
+
       - name: Production SPA & PWA build
-        run: npm run build
+        env:
+          VITE_APP_DOMAIN: ${{ vars.VITE_APP_DOMAIN || 'https://z-secure.info' }}
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID || '' }}
+        run: bun run build

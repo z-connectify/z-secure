@@ -26,6 +26,7 @@ import {
   startAfter,
   getDocs,
   getCountFromServer,
+  runTransaction,
   serverTimestamp,
   documentId,
   type QueryDocumentSnapshot,
@@ -33,9 +34,15 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { MemberDirectoryRow } from '../types/vault';
+import {
+  assertGoogleDriveApiUrl,
+  assertLeastPrivilegeDriveScope,
+  DRIVE_FILE_SCOPE,
+  getEnforcedDriveScope,
+} from '../utils/oauthSecurity';
 
+export { DRIVE_FILE_SCOPE };
 export const DESIGNATED_ADMIN_EMAIL = 'avijit.connectify@gmail.com';
-export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const EMAIL_LINK_PENDING_KEY = 'z_secure_pending_email_link';
 
 // Single Firebase App initialization reused across Auth, Firestore, and Workspace OAuth
@@ -63,18 +70,13 @@ export enum OperationType {
 interface FirestoreErrorInfo {
   error: string;
   operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
+  collection: string | null;
+}
+
+function getCollectionName(path: string | null): string | null {
+  if (!path) return null;
+  const firstSegment = path.split('/').filter(Boolean)[0];
+  return firstSegment || null;
 }
 
 export function handleFirestoreError(
@@ -82,25 +84,20 @@ export function handleFirestoreError(
   operationType: OperationType,
   path: string | null
 ): never {
+  const errCode =
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : 'firestore-error';
   const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
+    error: errCode,
     operationType,
-    path,
+    collection: getCollectionName(path),
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  // Never log UIDs, emails, providerInfo, or raw document paths to console
+  console.error('Firestore operation failed:', errInfo.operationType, errInfo.collection ?? 'unknown', errInfo.error);
+  throw new Error(
+    error instanceof Error ? error.message : `Firestore ${operationType} failed (${errCode}).`
+  );
 }
 
 // Mandatory startup Firestore connection validation
@@ -151,7 +148,7 @@ function buildGoogleProvider(
 ): GoogleAuthProvider {
   const provider = new GoogleAuthProvider();
   if (requestDriveScope) {
-    provider.addScope(DRIVE_FILE_SCOPE);
+    provider.addScope(getEnforcedDriveScope());
   }
   const customParams: Record<string, string> = {};
   if (selectAccount) {
@@ -206,6 +203,7 @@ export interface DriveConnectResult {
 
 interface GisTokenResponse {
   access_token?: string;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -233,8 +231,7 @@ interface WindowWithGis extends Window {
 let gisScriptPromise: Promise<void> | null = null;
 
 export function getGisClientId(): string {
-  const val = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
-    ?.VITE_GOOGLE_OAUTH_CLIENT_ID;
+  const val = import.meta.env.VITE_GOOGLE_OAUTH_CLIENT_ID;
   return typeof val === 'string' ? val.trim() : '';
 }
 
@@ -286,12 +283,12 @@ function loadGisScript(): Promise<void> {
 
 async function resolveDriveEmailFromToken(accessToken: string): Promise<string | null> {
   try {
-    const res = await fetch(
-      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      }
+    const targetUrl = assertGoogleDriveApiUrl(
+      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'
     );
+    const res = await fetch(targetUrl.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     return typeof data?.user?.emailAddress === 'string' ? data.user.emailAddress : null;
@@ -313,7 +310,7 @@ async function requestIsolatedDriveTokenWithGis(
   const accessToken = await new Promise<string>((resolve, reject) => {
     const client = oauth2.initTokenClient({
       client_id: clientId,
-      scope: DRIVE_FILE_SCOPE,
+      scope: getEnforcedDriveScope(),
       prompt: selectAccount ? 'select_account consent' : '',
       callback: (resp) => {
         if (resp.error) {
@@ -327,6 +324,16 @@ async function requestIsolatedDriveTokenWithGis(
         }
         if (!resp.access_token) {
           reject(new Error('Google Drive authorization did not return an access token.'));
+          return;
+        }
+        try {
+          assertLeastPrivilegeDriveScope(resp.scope);
+        } catch (scopeErr) {
+          reject(
+            scopeErr instanceof Error
+              ? scopeErr
+              : new Error('Google Drive authorization returned a disallowed OAuth scope.')
+          );
           return;
         }
         resolve(resp.access_token);
@@ -455,7 +462,6 @@ export async function signOutAll(): Promise<void> {
  */
 export async function ensureMemberDirectoryRecord(user: User): Promise<void> {
   if (!user.emailVerified) return;
-  const path = `members/${user.uid}`;
   const ref = doc(db, 'members', user.uid);
   try {
     const snap = await getDoc(ref);
@@ -468,9 +474,9 @@ export async function ensureMemberDirectoryRecord(user: User): Promise<void> {
         joinedAt: serverTimestamp(),
       });
     }
-  } catch (error) {
-    // Do not block sign-in if transient offline, but report structured error for rules diagnosis
-    console.warn('Could not sync minimal member directory record:', error instanceof Error ? error.message : String(error));
+  } catch {
+    // Do not block sign-in if transient offline; avoid logging raw messages or account metadata
+    console.warn('Could not sync minimal member directory record.');
   }
 }
 
@@ -556,5 +562,84 @@ export async function fetchAdminMembersPage(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export interface SyncMetaRecord {
+  version: number;
+  updatedAt: Date | null;
+}
+
+export class SyncVersionConflictError extends Error {
+  remoteVersion: number;
+
+  constructor(remoteVersion: number, message?: string) {
+    super(
+      message ??
+        `A newer vault revision (v${remoteVersion}) was already committed from another device or tab.`
+    );
+    this.name = 'SyncVersionConflictError';
+    this.remoteVersion = remoteVersion;
+  }
+}
+
+/**
+ * Reads owner-only optimistic concurrency metadata ({ version, updatedAt }) from Firestore.
+ * Zero banking data, encryption keys, emails, or Drive file IDs are stored in syncMeta.
+ */
+export async function fetchSyncMeta(uid: string): Promise<SyncMetaRecord | null> {
+  try {
+    const snap = await getDoc(doc(db, 'syncMeta', uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const version = typeof data.version === 'number' && Number.isInteger(data.version) ? data.version : 0;
+    const rawUpdated = data.updatedAt;
+    const updatedAt =
+      rawUpdated && typeof rawUpdated.toDate === 'function' ? (rawUpdated.toDate() as Date) : null;
+    return version >= 1 ? { version, updatedAt } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Atomically advances the monotonic vault revision counter in Firestore via transaction.
+ * Rejects stale writers with SyncVersionConflictError if remote.version > expectedVersion.
+ */
+export async function commitSyncMetaVersion(params: {
+  uid: string;
+  expectedVersion: number;
+  nextVersion: number;
+  forceOverwrite?: boolean;
+}): Promise<{ version: number }> {
+  const ref = doc(db, 'syncMeta', params.uid);
+  const safeNext = Math.max(1, Math.floor(params.nextVersion));
+
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    const existingVersion =
+      snap.exists() && typeof snap.data()?.version === 'number'
+        ? (snap.data().version as number)
+        : 0;
+
+    if (!params.forceOverwrite && existingVersion > params.expectedVersion) {
+      throw new SyncVersionConflictError(existingVersion);
+    }
+
+    const monotonicVersion = existingVersion > 0 ? Math.max(safeNext, existingVersion + 1) : safeNext;
+    tx.set(ref, {
+      version: monotonicVersion,
+      updatedAt: serverTimestamp(),
+    });
+    return { version: monotonicVersion };
+  });
+}
+
+export async function deleteSyncMetaRecord(uid: string): Promise<void> {
+  const path = `syncMeta/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'syncMeta', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

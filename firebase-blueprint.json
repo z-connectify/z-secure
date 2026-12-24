@@ -9,7 +9,8 @@
           "type": "string",
           "description": "Member display name shown in the admin directory.",
           "minLength": 1,
-          "maxLength": 80
+          "maxLength": 80,
+          "pattern": "^[^\\x00-\\x1F\\x7F]*\\S[^\\x00-\\x1F\\x7F]*$"
         },
         "joinedAt": {
           "type": "string",
@@ -41,6 +42,23 @@
         }
       },
       "required": ["role", "email", "provisionedAt"]
+    },
+    "SyncMeta": {
+      "title": "SyncMeta",
+      "description": "Minimal owner-only optimistic concurrency metadata storing only monotonic vault revision number and server UTC timestamp.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "description": "Strictly monotonic encrypted vault revision number (>= 1)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server UTC timestamp of the last committed vault revision."
+        }
+      },
+      "required": ["version", "updatedAt"]
     }
   },
   "firestore": {
@@ -51,6 +69,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "AdminRecord" },
       "description": "Trusted read-only admin role documents provisioned outside client code."
+    },
+    "/syncMeta/{uid}": {
+      "schema": { "$ref": "SyncMeta" },
+      "description": "Owner-only monotonic version pointer and server UTC timestamp for optimistic concurrency control. Zero banking data, keys, emails, or Drive IDs."
     }
   }
 }

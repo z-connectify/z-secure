@@ -14,8 +14,8 @@ import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { UnlockPage } from './pages/UnlockPage';
+import { AppErrorBoundary } from './components/ErrorBoundary';
 import {
-  AppErrorBoundary,
   NotFoundPage,
   PrivacyPolicyPage,
   TermsPage,

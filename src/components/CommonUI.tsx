@@ -224,21 +224,19 @@ export function getHealthPresentation(health: StorageHealthState): {
   }
 }
 
-export const ConfirmModal: React.FC<{
-  open: boolean;
+const ConfirmModalBody: React.FC<{
   title: string;
   description: string;
   confirmLabel: string;
-  destructive?: boolean;
+  destructive: boolean;
   requireTypedPhrase?: string;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }> = ({
-  open,
   title,
   description,
   confirmLabel,
-  destructive = false,
+  destructive,
   requireTypedPhrase,
   onConfirm,
   onCancel,
@@ -247,14 +245,6 @@ export const ConfirmModal: React.FC<{
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) {
-      setTyped('');
-      setBusy(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) {
         onCancel();
@@ -262,9 +252,7 @@ export const ConfirmModal: React.FC<{
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, onCancel, open]);
-
-  if (!open) return null;
+  }, [busy, onCancel]);
 
   const canConfirm = !requireTypedPhrase || typed.trim() === requireTypedPhrase;
 
@@ -337,6 +325,39 @@ export const ConfirmModal: React.FC<{
         </div>
       </div>
     </div>
+  );
+};
+
+export const ConfirmModal: React.FC<{
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  requireTypedPhrase?: string;
+  onConfirm: () => void | Promise<void>;
+  onCancel: () => void;
+}> = ({
+  open,
+  title,
+  description,
+  confirmLabel,
+  destructive = false,
+  requireTypedPhrase,
+  onConfirm,
+  onCancel,
+}) => {
+  if (!open) return null;
+  return (
+    <ConfirmModalBody
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      destructive={destructive}
+      requireTypedPhrase={requireTypedPhrase}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   );
 };
 

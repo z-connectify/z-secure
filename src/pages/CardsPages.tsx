@@ -190,7 +190,7 @@ export const CardFormPage: React.FC = () => {
   const [expiryYear, setExpiryYear] = useState(existing?.expiryYear ?? 2029);
   const [cardThemeColor, setCardThemeColor] = useState(existing?.cardThemeColor ?? 'royal');
   const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [isFavorite, setIsFavorite] = useState(existing?.isFavorite ?? false);
+  const [isFavorite] = useState(existing?.isFavorite ?? false);
 
   // High-risk CVV/PIN strictly excluded by default unless user explicitly opts in
   const [optInHighRisk, setOptInHighRisk] = useState(

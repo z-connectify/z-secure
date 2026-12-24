@@ -6,6 +6,7 @@ import type {
   VaultMetaFile,
 } from '../types/vault';
 import { validateEnvelopeStructure } from './cryptoService';
+import { assertGoogleDriveApiUrl } from '../utils/oauthSecurity';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
@@ -72,9 +73,11 @@ async function driveFetch(
     );
   }
 
+  const validatedUrl = assertGoogleDriveApiUrl(url);
+
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(validatedUrl.toString(), {
       ...init,
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -402,10 +405,9 @@ export async function syncEnvelopeToDrive(params: {
     };
   }
 
-  let existingRemoteEnvelope: EncryptedVaultEnvelope | null = null;
   if (layout.vaultFileId) {
     const downloaded = await downloadVaultEnvelope(accessToken, layout.vaultFileId);
-    existingRemoteEnvelope = downloaded.envelope;
+    const existingRemoteEnvelope = downloaded.envelope;
 
     // Idempotent check: prior upload already succeeded even if client missed response
     if (existingRemoteEnvelope.envelopeSha256B64 === envelope.envelopeSha256B64) {

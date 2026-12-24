@@ -1,15 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, AlertTriangle } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
-const LegalShell: React.FC<{ title: string; updated: string; children: React.ReactNode }> = ({
-  title,
-  updated,
-  children,
-}) => (
+const LegalShell: React.FC<{
+  title: string;
+  updated: string;
+  alternateLink: { to: string; label: string };
+  children: React.ReactNode;
+}> = ({ title, updated, alternateLink, children }) => (
   <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100">
     <header className="border-b border-slate-200 dark:border-white/8">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
@@ -17,7 +18,16 @@ const LegalShell: React.FC<{ title: string; updated: string; children: React.Rea
           <ArrowLeft className="w-4 h-4" />
           z-secure
         </Link>
-        <span className="text-xs text-slate-500">Updated {updated}</span>
+        <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <Link
+            to={alternateLink.to}
+            className="hover:text-slate-900 dark:hover:text-white underline-offset-4 hover:underline"
+          >
+            {alternateLink.label}
+          </Link>
+          <span aria-hidden="true">·</span>
+          <span>Updated {updated}</span>
+        </div>
       </div>
     </header>
     <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
@@ -26,21 +36,44 @@ const LegalShell: React.FC<{ title: string; updated: string; children: React.Rea
         {children}
       </div>
     </main>
+    <footer className="border-t border-slate-200 dark:border-white/8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+        <span>z-secure · Client-side AES-256-GCM zero-knowledge vault</span>
+        <div className="flex items-center gap-3">
+          <Link to="/privacy-policy" className="hover:text-slate-900 dark:hover:text-white">
+            Privacy Policy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/terms" className="hover:text-slate-900 dark:hover:text-white">
+            Terms of Service
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/" className="hover:text-slate-900 dark:hover:text-white">
+            Home
+          </Link>
+        </div>
+      </div>
+    </footer>
   </div>
 );
 
 export const PrivacyPolicyPage: React.FC = () => (
-  <LegalShell title="Privacy Policy" updated="December 17, 2026">
+  <LegalShell
+    title="Privacy Policy"
+    updated="December 24, 2026"
+    alternateLink={{ to: '/terms', label: 'Terms of Service' }}
+  >
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
         1. Zero-Knowledge Vault Architecture
       </h2>
       <p className="mt-2">
-        z-secure (<code>z-secure.info</code>) encrypts your banking account details, credentials,
-        cards, and personal notes inside your browser using the Web Crypto API (AES-256-GCM) before
-        data is persisted to browser IndexedDB or uploaded to your personal Google Drive. The
-        application operator never receives or stores your plaintext banking credentials, Master
-        PIN/passphrase, Master Encryption Key, or Recovery Secret.
+        z-secure (<code>https://z-secure.info</code>) encrypts your banking account details,
+        credentials, cards, and personal notes inside your browser using the Web Crypto API
+        (AES-256-GCM with PBKDF2-HMAC-SHA-256 key wrapping and HMAC-SHA-256 envelope integrity
+        verification) before data is saved to browser IndexedDB or uploaded to your personal Google
+        Drive. The operator never receives, accesses, or stores your plaintext banking credentials,
+        Master PIN/passphrase, Master Encryption Key, or 256-bit Recovery Key.
       </p>
     </section>
 
@@ -49,42 +82,84 @@ export const PrivacyPolicyPage: React.FC = () => (
         2. Minimal Data Stored in Firebase Firestore
       </h2>
       <p className="mt-2">
-        When you create an account, Firebase Authentication handles sign-in and z-secure stores only
-        a minimal member directory record containing your <code>displayName</code> and{' '}
-        <code>joinedAt</code> timestamp. No banking credentials, encryption keys, or vault files are
-        stored in Firestore.
+        Firebase Authentication handles account sign-in (Google Sign-In or passwordless email link).
+        Cloud Firestore stores strictly two minimal owner-scoped records per verified user:
+      </p>
+      <ul className="mt-2 list-disc pl-5 space-y-1.5">
+        <li>
+          <strong>Member Directory Record (<code>members/{'{uid}'}</code>):</strong>{' '}
+          <code>displayName</code> and server-assigned <code>joinedAt</code> timestamp only.
+        </li>
+        <li>
+          <strong>Sync Version Pointer (<code>syncMeta/{'{uid}'}</code>):</strong> monotonic
+          integer <code>version</code> and server UTC <code>updatedAt</code> timestamp used solely
+          for optimistic concurrency control across devices and tabs.
+        </li>
+      </ul>
+      <p className="mt-2">
+        Zero banking data, account numbers, passwords, card details, emails, Google Drive file IDs,
+        or encryption keys are stored in Firestore.
       </p>
     </section>
 
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-        3. Google Drive Integration &amp; Scopes
+        3. Google Drive Integration &amp; Least-Privilege Scopes
       </h2>
       <p className="mt-2">
-        With your explicit consent, z-secure requests the narrow{' '}
-        <code>https://www.googleapis.com/auth/drive.file</code> scope to create and synchronize an
-        encrypted <code>z-secure/</code> folder inside your own Google Drive. Google OAuth access
-        tokens are kept exclusively in volatile browser memory and cleared on sign-out.
+        With your explicit consent, z-secure requests only the narrow, non-sensitive{' '}
+        <code>https://www.googleapis.com/auth/drive.file</code> OAuth scope. This grants access
+        exclusively to the encrypted <code>z-secure/</code> folder and files created by z-secure in
+        your own Google Drive—never to your other Google Drive files. Google OAuth access tokens are
+        held strictly in volatile browser memory (RAM) and are never persisted to{' '}
+        <code>localStorage</code>, <code>sessionStorage</code>, cookies, or IndexedDB.
       </p>
     </section>
 
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-        4. Analytics, Dependencies &amp; Deletion
+        4. Google API Services User Data Policy (Limited Use)
       </h2>
       <p className="mt-2">
-        z-secure does not embed third-party advertising trackers or secret-capturing telemetry.
-        Infrastructure relies on your browser runtime, Google Firebase, Google Drive APIs, and the
-        static web host. You may independently clear your local encrypted browser cache, delete the
-        remote <code>z-secure/</code> folder in Google Drive, or remove your member directory entry
-        from Settings at any time.
+        z-secure&apos;s use and transfer to any other app of information received from Google APIs
+        will adhere to the{' '}
+        <a
+          href="https://developers.google.com/terms/api-services-user-data-policy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-emerald-600 dark:text-emerald-400 underline underline-offset-4"
+        >
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements. Specifically, z-secure uses Google Drive API
+        access solely to read, write, back up, and delete your encrypted vault files at your
+        direction. Google user data is never sold, used for advertising, transferred to third-party
+        brokers, used to train AI/ML models, or read by humans.
+      </p>
+    </section>
+
+    <section>
+      <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+        5. Local Storage, Analytics &amp; Independent Deletion
+      </h2>
+      <p className="mt-2">
+        z-secure embeds no third-party advertising trackers, behavioral analytics, or
+        secret-capturing telemetry. An encrypted copy of your vault is cached locally in browser
+        IndexedDB for offline access and crash recovery. You can independently revoke Google Drive
+        access from your Google Account permissions page, disconnect Drive, clear your local
+        encrypted browser cache, delete your remote <code>z-secure/</code> folder in Google Drive,
+        or remove your Firestore directory entry inside Settings at any time.
       </p>
     </section>
   </LegalShell>
 );
 
 export const TermsPage: React.FC = () => (
-  <LegalShell title="Terms of Service" updated="December 17, 2026">
+  <LegalShell
+    title="Terms of Service"
+    updated="December 24, 2026"
+    alternateLink={{ to: '/privacy-policy', label: 'Privacy Policy' }}
+  >
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
         1. Personal Vault &amp; Non-PCI-DSS Notice
@@ -92,8 +167,9 @@ export const TermsPage: React.FC = () => (
       <p className="mt-2">
         z-secure is provided as a personal encrypted credential manager. It is <strong>not</strong>{' '}
         a payment processor and is <strong>not</strong> certified for PCI DSS compliance. High-risk
-        card fields (CVV and ATM PIN) are excluded by default and remain optional solely at your own
-        risk.
+        card fields (CVV and ATM PIN) are excluded by default, require explicit opt-in with risk
+        acknowledgement, and are unconditionally omitted from previews, search, Safe Share, and
+        printable sheets.
       </p>
     </section>
 
@@ -102,22 +178,37 @@ export const TermsPage: React.FC = () => (
         2. User Responsibility for Keys &amp; Backups
       </h2>
       <p className="mt-2">
-        Because z-secure cannot access your encryption keys, losing both your Master PIN/Passphrase
-        and your 256-bit Recovery Key—or forgetting your credential while Paranoid Mode is
-        active—will result in permanent, irreversible loss of access to your encrypted vault.
+        Because z-secure cannot access or reset your encryption keys, losing both your Master
+        PIN/Passphrase and your 256-bit Recovery Key—or forgetting your credential while Paranoid
+        Mode is enabled—will result in permanent, irreversible loss of access to your encrypted
+        vault. You are responsible for storing your Recovery Key and periodic <code>.zsecure</code>{' '}
+        backups safely offline.
       </p>
     </section>
 
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-        3. Security Boundaries &amp; Pre-Commercial Notice
+        3. Acceptable Use &amp; Third-Party Services
+      </h2>
+      <p className="mt-2">
+        Your encrypted vault storage relies on your own Google Drive account and is subject to
+        Google&apos;s Terms of Service and storage quotas. You agree not to misuse z-secure to store
+        unlawful content, attempt to bypass authentication or security rules, or interfere with the
+        hosting infrastructure.
+      </p>
+    </section>
+
+    <section>
+      <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+        4. Security Boundaries &amp; Pre-Commercial Notice
       </h2>
       <p className="mt-2">
         Client-side encryption cannot protect secrets against a compromised operating system,
-        malicious browser extensions, or physical shoulder-surfing. A six-digit PIN has limited
-        entropy against offline guessing; users requiring stronger offline protection should enable
-        Passphrase Mode. Before broad commercial distribution, operators must obtain independent
-        legal and security review.
+        malicious browser extensions, OS-level clipboard history managers, or physical
+        shoulder-surfing while the vault is unlocked. A six-digit PIN has limited entropy against
+        offline guessing if an encrypted vault file is copied; users requiring stronger offline
+        resistance should enable Passphrase Mode. Before broad commercial distribution, operators
+        must obtain independent legal and security review.
       </p>
     </section>
   </LegalShell>
@@ -148,50 +239,3 @@ export const NotFoundPage: React.FC = () => (
     </div>
   </div>
 );
-
-interface ErrorBoundaryState {
-  hasError: boolean;
-}
-
-export class AppErrorBoundary extends React.Component<
-  { children: React.ReactNode },
-  ErrorBoundaryState
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  componentDidCatch(): void {
-    // Intentionally omit logging decrypted vault state or secrets
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100 flex items-center justify-center px-4">
-          <div className="max-w-md w-full rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-8 text-center">
-            <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
-            <h1 className="mt-4 font-display text-xl font-bold">Something went wrong</h1>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              An unexpected error occurred. For your privacy, reload the page to lock your session
-              and return safely.
-            </p>
-            <button
-              type="button"
-              onClick={() => window.location.assign('/')}
-              className="mt-6 min-h-[44px] px-5 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium"
-            >
-              Lock &amp; Reload
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}

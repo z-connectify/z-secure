@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import { useVault } from '../context/VaultContext';
 import { ConfirmModal, getHealthPresentation } from '../components/CommonUI';
+import { SyncStatusPill } from '../components/SyncStatusPill';
 import { useOnlineStatus } from '../hooks/useTheme';
+import { useSyncStatus } from '../hooks/useSyncStatus';
 import {
   formatBytes,
   mergeVaultPayloads,
@@ -123,6 +125,7 @@ export const SyncHealthPage: React.FC = () => {
     }
   };
 
+  const syncStatus = useSyncStatus();
   const effectiveHealth = isOnline ? diagnostics.health : 'NETWORK_UNAVAILABLE';
   const healthInfo = getHealthPresentation(effectiveHealth);
   const HealthIcon = healthInfo.Icon;
@@ -259,11 +262,28 @@ export const SyncHealthPage: React.FC = () => {
               <HealthIcon className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                {healthInfo.label}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                  {healthInfo.label}
+                </h3>
+                <SyncStatusPill asLink={false} />
+              </div>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
                 {healthInfo.description}
+              </p>
+              <p className="mt-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                AES-256-GCM active · Local v{syncStatus.localVersion || diagnostics.localRevision || 0}
+                {syncStatus.remoteVersion !== null ? ` · Cloud v${syncStatus.remoteVersion}` : ''}
+                {syncStatus.retryAttempt > 0
+                  ? ` · Backoff retry ${syncStatus.retryAttempt}/${syncStatus.maxRetries}`
+                  : ''}
+                {syncStatus.nextRetryAtIso
+                  ? ` · Next attempt ${new Date(syncStatus.nextRetryAtIso).toLocaleTimeString()}`
+                  : ''}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Zero financial data touches external servers — only encrypted vault ciphertext is
+                stored in your Google Drive under <span className="font-mono">drive.file</span>.
               </p>
             </div>
           </div>

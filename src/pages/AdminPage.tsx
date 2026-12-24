@@ -47,10 +47,32 @@ export const AdminPage: React.FC = () => {
   }, [authorized]);
 
   useEffect(() => {
-    if (authorized) {
-      void loadInitial();
-    }
-  }, [authorized, loadInitial]);
+    if (!authorized) return;
+    let cancelled = false;
+    Promise.all([fetchAdminMemberCount(), fetchAdminMembersPage(25, null)])
+      .then(([count, page]) => {
+        if (cancelled) return;
+        setTotalCount(count);
+        setRows(page.rows);
+        setCursor(page.lastDoc);
+        setHasMore(page.hasMore);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load member directory. Verify Firestore rules and admin permissions.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authorized]);
 
   const handleLoadMore = async () => {
     if (!authorized || !cursor || loadingMore) return;

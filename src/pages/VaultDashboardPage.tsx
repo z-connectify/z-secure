@@ -41,8 +41,8 @@ export const VaultDashboardPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'stack' | 'grid' | 'list'>(getInitialViewMode);
   const [focusedStackId, setFocusedStackId] = useState<string | null>(null);
 
-  const accounts = vaultPayload?.accounts ?? [];
-  const cards = vaultPayload?.cards ?? [];
+  const accounts = useMemo(() => vaultPayload?.accounts ?? [], [vaultPayload?.accounts]);
+  const cards = useMemo(() => vaultPayload?.cards ?? [], [vaultPayload?.cards]);
 
   const expiryReminders = useMemo(
     () => computeCardExpiryReminders(cards, vaultPayload?.settings.expiryReminderDays ?? 60),

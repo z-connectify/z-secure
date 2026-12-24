@@ -3,8 +3,10 @@ import type { User } from 'firebase/auth';
 import {
   checkIsVerifiedAdmin,
   clearInMemoryDriveToken,
+  commitSyncMetaVersion,
   completePasswordlessEmailLink,
   connectOrSwitchGoogleDrive,
+  fetchSyncMeta,
   getInMemoryDriveOwnerEmail,
   getInMemoryDriveToken,
   hasSeparateGisClientId,
@@ -12,7 +14,18 @@ import {
   signInWithGoogle,
   signOutAll,
   subscribeToAuth,
+  SyncVersionConflictError,
 } from '../services/firebaseClient';
+import {
+  isRetryableSyncError,
+  vaultSyncManager,
+  type SyncExecutionOutcome,
+} from '../services/syncManager';
+import {
+  createClipboardAutoClearController,
+  createInactivityLockController,
+  type ClipboardAutoClearController,
+} from '../utils/securityTimers';
 import {
   createEncryptedVault,
   rewrapPrimarySecret,
@@ -29,7 +42,6 @@ import {
   enqueuePendingSync,
   findVaultsForFirebaseUid,
   getDriveBinding,
-  getLocalEncryptedVault,
   getPendingSyncEntries,
   getSecurityThrottle,
   makeAccountKey,
@@ -165,8 +177,19 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cryptoSessionRef = useRef<VaultCryptoSession | null>(null);
   const baseRemoteRevisionRef = useRef<number>(0);
   const lastActivityRef = useRef<number>(Date.now());
-  const clipboardTimerRef = useRef<number | null>(null);
-  const lastCopiedValueRef = useRef<string | null>(null);
+  const clipboardControllerRef = useRef<ClipboardAutoClearController | null>(null);
+  const currentUserRef = useRef<User | null>(null);
+
+  useEffect(() => {
+    currentUserRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    vaultSyncManager.attachBrowserListeners();
+    return () => {
+      vaultSyncManager.detachBrowserListeners();
+    };
+  }, []);
 
   const notify = useCallback((message: string, tone: ToastNotice['tone'] = 'info') => {
     const id = crypto.randomUUID();
@@ -204,6 +227,8 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           lastAttemptAt: null,
           lastErrorCode: null,
         });
+        const pendingAfter = await getPendingSyncEntries(params.activeAccountKey);
+        vaultSyncManager.markPendingMutation(params.nextEnvelope.revision, pendingAfter.length);
       } catch (err) {
         const isQuota =
           (err instanceof DOMException && err.name === 'QuotaExceededError') ||
@@ -212,20 +237,17 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ? 'Browser local storage is full (QuotaExceededError). Your unlocked session is still in memory — go to Backups and export a .zsecure archive immediately, then free disk space.'
           : 'Could not save encrypted vault to browser IndexedDB. Export a .zsecure backup immediately to avoid losing edits.';
         notify(msg, 'danger');
-        throw new Error(msg);
+        throw new Error(msg, { cause: err });
       }
     },
     [notify]
   );
 
   const lockVault = useCallback(() => {
+    vaultSyncManager.cancelRetries();
     cryptoSessionRef.current = null;
     setVaultPayload(null);
-    lastCopiedValueRef.current = null;
-    if (clipboardTimerRef.current !== null) {
-      window.clearTimeout(clipboardTimerRef.current);
-      clipboardTimerRef.current = null;
-    }
+    clipboardControllerRef.current?.dispose();
   }, []);
 
   const copySensitiveWithAutoClear = useCallback(
@@ -234,29 +256,19 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         notify('Clipboard access is unavailable in this browser.', 'warning');
         return;
       }
-      await navigator.clipboard.writeText(value);
-      lastCopiedValueRef.current = value;
-      const clearSec = vaultPayload?.settings.clipboardClearSeconds ?? 30;
-      if (clipboardTimerRef.current !== null) {
-        window.clearTimeout(clipboardTimerRef.current);
+      if (!clipboardControllerRef.current) {
+        clipboardControllerRef.current = createClipboardAutoClearController({
+          writeText: (text) => navigator.clipboard.writeText(text),
+          hasFocus: () => document.hasFocus(),
+        });
       }
-      if (clearSec > 0) {
+      const clearSec = vaultPayload?.settings.clipboardClearSeconds ?? 30;
+      const result = await clipboardControllerRef.current.copyAndScheduleClear(value, clearSec);
+      if (result.scheduled) {
         notify(
-          `${label} copied. Best-effort clipboard clear in ${clearSec}s (OS clipboard history may still retain copies).`,
+          `${label} copied. Best-effort clipboard clear in ${result.clearSeconds}s (OS clipboard history may still retain copies).`,
           'info'
         );
-        clipboardTimerRef.current = window.setTimeout(async () => {
-          try {
-            if (document.hasFocus()) {
-              await navigator.clipboard.writeText('');
-            }
-          } catch {
-            // Browser denied background clipboard clear; honest caveat already communicated
-          } finally {
-            lastCopiedValueRef.current = null;
-            clipboardTimerRef.current = null;
-          }
-        }, clearSec * 1000);
       } else {
         notify(`${label} copied to clipboard.`, 'info');
       }
@@ -264,129 +276,262 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [notify, vaultPayload?.settings.clipboardClearSeconds]
   );
 
-  // Sync helper: discovers Drive layout and syncs local encrypted envelope safely
+  // Sync helper: enforces dual-layer OCC (Firestore syncMeta + Drive vault.json) via SyncManager
   const executeDriveSync = useCallback(
     async (params: {
       activeAccountKey: string;
       currentEnvelope: EncryptedVaultEnvelope;
       forceOverwrite?: boolean;
     }) => {
-      const token = getInMemoryDriveToken();
-      const pending = await getPendingSyncEntries(params.activeAccountKey);
-      if (!token) {
-        setHasDriveToken(false);
-        setDiagnostics((prev) => ({
-          ...prev,
-          health: pending.length > 0 ? 'AUTHENTICATION_EXPIRED' : 'PERMISSION_REQUIRED',
-          pendingCount: pending.length,
-          localRevision: params.currentEnvelope.revision,
-          lastCheckedAt: new Date().toISOString(),
-        }));
-        return;
-      }
-
-      try {
-        const probe = await probeDriveStorageHealth(token);
-        if (probe.driveOwnerEmail) {
-          setDriveOwnerEmail(probe.driveOwnerEmail);
-        }
-        const layout: DiscoveredDriveLayout = await discoverOrCreateVaultLayout(token);
-        const result = await syncEnvelopeToDrive({
-          accessToken: token,
-          layout,
-          envelope: params.currentEnvelope,
-          baseRemoteRevision: baseRemoteRevisionRef.current,
-          forceOverwrite: params.forceOverwrite,
-        });
-
-        const backups = await listDriveBackups(token, layout.backupsFolderId);
-        setDriveBackups(backups);
-
-        if (result.status === 'CONFLICT' && result.remoteEnvelope) {
-          setConflictRemoteEnvelope(result.remoteEnvelope);
-          setDiagnostics((prev) => ({
-            ...prev,
-            health: 'SYNC_CONFLICT',
-            pendingCount: pending.length || 1,
-            quota: probe.quota,
-            driveOwnerEmail: probe.driveOwnerEmail ?? prev.driveOwnerEmail,
-            remoteRevision: result.remoteEnvelope!.revision,
-            localRevision: params.currentEnvelope.revision,
-            lastErrorMessage:
-              'A newer encrypted vault exists on Google Drive. Choose how to resolve safely.',
-            lastCheckedAt: new Date().toISOString(),
-          }));
-          return;
-        }
-
-        // Confirmed cloud write
-        baseRemoteRevisionRef.current = params.currentEnvelope.revision;
-        setConflictRemoteEnvelope(null);
-        await clearPendingSyncForAccount(params.activeAccountKey);
-        await saveLocalEncryptedVault({
-          accountKey: params.activeAccountKey,
-          envelope: params.currentEnvelope,
-          baseRemoteRevision: params.currentEnvelope.revision,
-          baseRemoteEtag: null,
-          savedLocallyAt: new Date().toISOString(),
-        });
-
-        const nextHealth: StorageHealthState =
-          probe.health === 'LOW_STORAGE'
-            ? 'LOW_STORAGE'
-            : probe.health === 'UNKNOWN'
-              ? 'HEALTHY'
-              : probe.health;
-
-        const binding: DriveBindingRecord = {
-          accountKey: params.activeAccountKey,
-          driveOwnerEmail: probe.driveOwnerEmail ?? driveOwnerEmail,
-          rootFolderId: layout.rootFolderId,
-          vaultFileId: result.vaultFileId,
-          metaFileId: result.metaFileId,
-          backupsFolderId: layout.backupsFolderId,
-          lastConfirmedSyncAt: result.confirmedAt,
-          lastKnownHealth: nextHealth,
-        };
-        await saveDriveBinding(binding);
-
-        setDiagnostics({
-          health: nextHealth,
-          lastConfirmedSyncAt: result.confirmedAt,
-          pendingCount: 0,
-          driveOwnerEmail: binding.driveOwnerEmail,
-          quota: probe.quota,
-          lastErrorMessage: null,
-          lastCheckedAt: new Date().toISOString(),
-          remoteRevision: params.currentEnvelope.revision,
-          localRevision: params.currentEnvelope.revision,
-        });
-      } catch (err) {
-        const latestPending = await getPendingSyncEntries(params.activeAccountKey);
-        if (err instanceof DriveApiError) {
-          if (err.healthState === 'AUTHENTICATION_EXPIRED') {
-            clearInMemoryDriveToken();
+      const outcome = await vaultSyncManager.runSync(
+        params.activeAccountKey,
+        async (): Promise<SyncExecutionOutcome> => {
+          const token = getInMemoryDriveToken();
+          const pending = await getPendingSyncEntries(params.activeAccountKey);
+          if (!token) {
             setHasDriveToken(false);
+            const message =
+              pending.length > 0
+                ? 'Google Drive session expired. Reconnect to sync queued edits.'
+                : 'Connect Google Drive to enable encrypted cloud sync.';
+            setDiagnostics((prev) => ({
+              ...prev,
+              health: pending.length > 0 ? 'AUTHENTICATION_EXPIRED' : 'PERMISSION_REQUIRED',
+              pendingCount: pending.length,
+              localRevision: params.currentEnvelope.revision,
+              lastErrorMessage: message,
+              lastCheckedAt: new Date().toISOString(),
+            }));
+            return {
+              status: 'permanent_error',
+              errorCode: 'NO_TOKEN',
+              statusCode: 401,
+              message,
+              pendingCount: pending.length,
+            };
           }
-          setDiagnostics((prev) => ({
-            ...prev,
-            health: err.healthState,
-            pendingCount: latestPending.length,
-            localRevision: params.currentEnvelope.revision,
-            lastErrorMessage: err.message,
-            lastCheckedAt: new Date().toISOString(),
-          }));
-        } else {
-          setDiagnostics((prev) => ({
-            ...prev,
-            health: 'SYNC_FAILED',
-            pendingCount: latestPending.length,
-            localRevision: params.currentEnvelope.revision,
-            lastErrorMessage: err instanceof Error ? err.message : 'Unexpected sync error',
-            lastCheckedAt: new Date().toISOString(),
-          }));
-        }
-      }
+
+          try {
+            const activeUser = currentUserRef.current;
+
+            // Layer 1 OCC: Fast Firestore monotonic version check before touching Google Drive
+            if (activeUser && activeUser.emailVerified && !params.forceOverwrite) {
+              const remoteMeta = await fetchSyncMeta(activeUser.uid);
+              if (remoteMeta && remoteMeta.version > baseRemoteRevisionRef.current) {
+                const layoutForConflict = await discoverOrCreateVaultLayout(token).catch(() => null);
+                if (layoutForConflict?.vaultFileId) {
+                  const remoteBlob = await downloadVaultEnvelope(
+                    token,
+                    layoutForConflict.vaultFileId
+                  ).catch(() => null);
+                  if (remoteBlob) {
+                    setConflictRemoteEnvelope(remoteBlob.envelope);
+                  }
+                }
+                const message = `A newer encrypted vault revision (v${remoteMeta.version}) was committed from another device or tab. Review before overwriting.`;
+                setDiagnostics((prev) => ({
+                  ...prev,
+                  health: 'SYNC_CONFLICT',
+                  pendingCount: pending.length || 1,
+                  remoteRevision: remoteMeta.version,
+                  localRevision: params.currentEnvelope.revision,
+                  lastErrorMessage: message,
+                  lastCheckedAt: new Date().toISOString(),
+                }));
+                return {
+                  status: 'conflict',
+                  remoteVersion: remoteMeta.version,
+                  message,
+                };
+              }
+            }
+
+            const probe = await probeDriveStorageHealth(token);
+            if (probe.driveOwnerEmail) {
+              setDriveOwnerEmail(probe.driveOwnerEmail);
+            }
+            const layout: DiscoveredDriveLayout = await discoverOrCreateVaultLayout(token);
+
+            // Layer 2 OCC: Authoritative Google Drive vault.json check + pre-update backup snapshot
+            const result = await syncEnvelopeToDrive({
+              accessToken: token,
+              layout,
+              envelope: params.currentEnvelope,
+              baseRemoteRevision: baseRemoteRevisionRef.current,
+              forceOverwrite: params.forceOverwrite,
+            });
+
+            const backups = await listDriveBackups(token, layout.backupsFolderId);
+            setDriveBackups(backups);
+
+            if (result.status === 'CONFLICT' && result.remoteEnvelope) {
+              setConflictRemoteEnvelope(result.remoteEnvelope);
+              const message =
+                'A newer encrypted vault exists on Google Drive. Choose how to resolve safely.';
+              setDiagnostics((prev) => ({
+                ...prev,
+                health: 'SYNC_CONFLICT',
+                pendingCount: pending.length || 1,
+                quota: probe.quota,
+                driveOwnerEmail: probe.driveOwnerEmail ?? prev.driveOwnerEmail,
+                remoteRevision: result.remoteEnvelope!.revision,
+                localRevision: params.currentEnvelope.revision,
+                lastErrorMessage: message,
+                lastCheckedAt: new Date().toISOString(),
+              }));
+              return {
+                status: 'conflict',
+                remoteVersion: result.remoteEnvelope.revision,
+                message,
+              };
+            }
+
+            // Atomically advance monotonic Firestore OCC version pointer
+            let confirmedVersion = params.currentEnvelope.revision;
+            if (activeUser && activeUser.emailVerified) {
+              try {
+                const committed = await commitSyncMetaVersion({
+                  uid: activeUser.uid,
+                  expectedVersion: params.forceOverwrite
+                    ? Math.max(baseRemoteRevisionRef.current, params.currentEnvelope.revision)
+                    : baseRemoteRevisionRef.current,
+                  nextVersion: params.currentEnvelope.revision,
+                  forceOverwrite: params.forceOverwrite,
+                });
+                confirmedVersion = committed.version;
+              } catch (metaErr) {
+                if (metaErr instanceof SyncVersionConflictError) {
+                  const message = metaErr.message;
+                  setDiagnostics((prev) => ({
+                    ...prev,
+                    health: 'SYNC_CONFLICT',
+                    pendingCount: pending.length || 1,
+                    remoteRevision: metaErr.remoteVersion,
+                    localRevision: params.currentEnvelope.revision,
+                    lastErrorMessage: message,
+                    lastCheckedAt: new Date().toISOString(),
+                  }));
+                  return {
+                    status: 'conflict',
+                    remoteVersion: metaErr.remoteVersion,
+                    message,
+                  };
+                }
+                // Do not fail a confirmed Drive upload if Firestore metadata is temporarily unreachable
+                console.warn('Firestore sync metadata update skipped; Drive upload confirmed.');
+              }
+            }
+
+            // Confirmed cloud write
+            baseRemoteRevisionRef.current = Math.max(
+              params.currentEnvelope.revision,
+              confirmedVersion
+            );
+            setConflictRemoteEnvelope(null);
+            await clearPendingSyncForAccount(params.activeAccountKey);
+            await saveLocalEncryptedVault({
+              accountKey: params.activeAccountKey,
+              envelope: params.currentEnvelope,
+              baseRemoteRevision: baseRemoteRevisionRef.current,
+              baseRemoteEtag: null,
+              savedLocallyAt: new Date().toISOString(),
+            });
+
+            const nextHealth: StorageHealthState =
+              probe.health === 'LOW_STORAGE'
+                ? 'LOW_STORAGE'
+                : probe.health === 'UNKNOWN'
+                  ? 'HEALTHY'
+                  : probe.health;
+
+            const binding: DriveBindingRecord = {
+              accountKey: params.activeAccountKey,
+              driveOwnerEmail: probe.driveOwnerEmail ?? driveOwnerEmail,
+              rootFolderId: layout.rootFolderId,
+              vaultFileId: result.vaultFileId,
+              metaFileId: result.metaFileId,
+              backupsFolderId: layout.backupsFolderId,
+              lastConfirmedSyncAt: result.confirmedAt,
+              lastKnownHealth: nextHealth,
+            };
+            await saveDriveBinding(binding);
+
+            setDiagnostics({
+              health: nextHealth,
+              lastConfirmedSyncAt: result.confirmedAt,
+              pendingCount: 0,
+              driveOwnerEmail: binding.driveOwnerEmail,
+              quota: probe.quota,
+              lastErrorMessage: null,
+              lastCheckedAt: new Date().toISOString(),
+              remoteRevision: baseRemoteRevisionRef.current,
+              localRevision: params.currentEnvelope.revision,
+            });
+
+            return {
+              status: 'synced',
+              version: baseRemoteRevisionRef.current,
+              confirmedAt: result.confirmedAt,
+              pendingCount: 0,
+            };
+          } catch (err) {
+            const latestPending = await getPendingSyncEntries(params.activeAccountKey);
+            if (err instanceof DriveApiError) {
+              if (err.healthState === 'AUTHENTICATION_EXPIRED') {
+                clearInMemoryDriveToken();
+                setHasDriveToken(false);
+              }
+              setDiagnostics((prev) => ({
+                ...prev,
+                health: err.healthState,
+                pendingCount: latestPending.length,
+                localRevision: params.currentEnvelope.revision,
+                lastErrorMessage: err.message,
+                lastCheckedAt: new Date().toISOString(),
+              }));
+              if (err.healthState === 'NETWORK_UNAVAILABLE' && err.reason === 'offline') {
+                return {
+                  status: 'offline',
+                  pendingCount: latestPending.length,
+                  message: err.message,
+                };
+              }
+              return isRetryableSyncError(err.status, err.healthState)
+                ? {
+                    status: 'transient_error',
+                    errorCode: err.reason ?? undefined,
+                    statusCode: err.status,
+                    message: err.message,
+                    pendingCount: latestPending.length,
+                  }
+                : {
+                    status: 'permanent_error',
+                    errorCode: err.reason ?? undefined,
+                    statusCode: err.status,
+                    message: err.message,
+                    pendingCount: latestPending.length,
+                  };
+            }
+
+            const fallbackMsg = err instanceof Error ? err.message : 'Unexpected sync error';
+            setDiagnostics((prev) => ({
+              ...prev,
+              health: 'SYNC_FAILED',
+              pendingCount: latestPending.length,
+              localRevision: params.currentEnvelope.revision,
+              lastErrorMessage: fallbackMsg,
+              lastCheckedAt: new Date().toISOString(),
+            }));
+            return {
+              status: 'transient_error',
+              message: fallbackMsg,
+              pendingCount: latestPending.length,
+            };
+          }
+        },
+        { resetRetries: params.forceOverwrite }
+      );
+      return outcome;
     },
     [driveOwnerEmail]
   );
@@ -424,16 +569,38 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (preferredLocal) {
         setEnvelope(preferredLocal.envelope);
         baseRemoteRevisionRef.current = preferredLocal.baseRemoteRevision;
+        const remoteMeta = fbUser.emailVerified ? await fetchSyncMeta(fbUser.uid) : null;
+        const effectiveRemoteVer = Math.max(
+          preferredLocal.baseRemoteRevision || 0,
+          remoteMeta?.version ?? 0
+        );
+        const hasRemoteAhead =
+          remoteMeta !== null && remoteMeta.version > preferredLocal.baseRemoteRevision;
+
         setDiagnostics({
-          health: pending.length > 0 ? 'SYNC_PENDING' : binding?.lastKnownHealth ?? 'UNKNOWN',
+          health: hasRemoteAhead
+            ? 'SYNC_CONFLICT'
+            : pending.length > 0
+              ? 'SYNC_PENDING'
+              : binding?.lastKnownHealth ?? 'UNKNOWN',
           lastConfirmedSyncAt: binding?.lastConfirmedSyncAt ?? null,
           pendingCount: pending.length,
           driveOwnerEmail: resolvedDriveEmail,
           quota: null,
-          lastErrorMessage: null,
+          lastErrorMessage: hasRemoteAhead
+            ? `A newer revision (v${remoteMeta.version}) was detected on another device.`
+            : null,
           lastCheckedAt: null,
-          remoteRevision: preferredLocal.baseRemoteRevision || null,
+          remoteRevision: effectiveRemoteVer || null,
           localRevision: preferredLocal.envelope.revision,
+        });
+        vaultSyncManager.setContextState({
+          accountKey: resolvedKey,
+          localVersion: preferredLocal.envelope.revision,
+          remoteVersion: effectiveRemoteVer || null,
+          pendingCount: pending.length,
+          lastSyncedAt: binding?.lastConfirmedSyncAt ?? null,
+          indicator: hasRemoteAhead ? 'conflict' : pending.length > 0 ? 'offline' : 'synced',
         });
       } else {
         setEnvelope(null);
@@ -442,6 +609,14 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ...INITIAL_DIAGNOSTICS,
           driveOwnerEmail: resolvedDriveEmail,
           health: memToken ? 'UNKNOWN' : 'PERMISSION_REQUIRED',
+        });
+        vaultSyncManager.setContextState({
+          accountKey: resolvedKey,
+          localVersion: 0,
+          remoteVersion: null,
+          pendingCount: 0,
+          lastSyncedAt: null,
+          indicator: memToken ? 'synced' : 'offline',
         });
       }
 
@@ -590,30 +765,19 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (!vaultPayload) return;
     const timeoutMs = vaultPayload.settings.inactivityTimeoutMinutes * 60 * 1000;
-    const bump = () => {
-      lastActivityRef.current = Date.now();
-    };
-    const events = ['pointerdown', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, bump, { passive: true }));
-
-    const interval = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= timeoutMs) {
+    const controller = createInactivityLockController({
+      timeoutMs,
+      lockOnTabHidden: vaultPayload.settings.lockOnTabHidden,
+      onLock: (reason) => {
         lockVault();
-        notify('Vault locked automatically after inactivity.', 'info');
-      }
-    }, 5000);
-
-    const onVisibility = () => {
-      if (document.hidden && vaultPayload.settings.lockOnTabHidden) {
-        lockVault();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
+        if (reason === 'inactivity') {
+          notify('Vault locked automatically after inactivity.', 'info');
+        }
+      },
+    });
+    lastActivityRef.current = Date.now();
     return () => {
-      events.forEach((ev) => window.removeEventListener(ev, bump));
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibility);
+      controller.dispose();
     };
   }, [lockVault, notify, vaultPayload]);
 
@@ -1098,6 +1262,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         baseRemoteRevisionRef.current = conflictRemoteEnvelope.revision;
         setEnvelope(conflictRemoteEnvelope);
         setConflictRemoteEnvelope(null);
+        vaultSyncManager.clearConflict(conflictRemoteEnvelope.revision);
         lockVault();
         notify('Loaded Google Drive version. Please unlock with your PIN/passphrase.', 'info');
       } else if (choice === 'merge' && mergedPayload && cryptoSessionRef.current) {

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   BookOpen,
   Cloud,
   CreditCard,
@@ -15,7 +16,10 @@ import {
 } from 'lucide-react';
 import { useVault } from '../context/VaultContext';
 import { useOnlineStatus } from '../hooks/useTheme';
+import { useSyncStatus } from '../hooks/useSyncStatus';
 import { getHealthPresentation } from './CommonUI';
+import { VaultRouteErrorBoundary } from './ErrorBoundary';
+import { SyncStatusPill } from './SyncStatusPill';
 
 const NAV_ITEMS = [
   { to: '/vault', label: 'Overview', icon: Landmark, end: true },
@@ -34,11 +38,44 @@ const MOBILE_DOCK_ITEMS = [
 ];
 
 export const VaultShell: React.FC = () => {
-  const { user, isAdmin, driveOwnerEmail, diagnostics, lockVault } = useVault();
+  const { user, isAdmin, envelope, driveOwnerEmail, diagnostics, lockVault, connectDrive } =
+    useVault();
   const isOnline = useOnlineStatus();
+  const syncStatus = useSyncStatus();
+  const [reconnectingDrive, setReconnectingDrive] = React.useState(false);
   const location = useLocation();
   const healthInfo = getHealthPresentation(isOnline ? diagnostics.health : 'NETWORK_UNAVAILABLE');
   const HealthIcon = healthInfo.Icon;
+
+  const needsDriveReconnect =
+    isOnline &&
+    (diagnostics.health === 'AUTHENTICATION_EXPIRED' ||
+      diagnostics.health === 'PERMISSION_REQUIRED');
+
+  const lastDriveSyncLabel = (() => {
+    const raw = diagnostics.lastConfirmedSyncAt || syncStatus.lastSyncedAt;
+    if (!raw) return driveOwnerEmail ? 'Pending initial sync' : 'Local-only vault';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return 'Recently synced';
+    return d.toLocaleString([], {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  })();
+
+  const handleReconnectDrive = async () => {
+    if (reconnectingDrive) return;
+    setReconnectingDrive(true);
+    try {
+      await connectDrive();
+    } catch {
+      // Errors are surfaced via VaultContext toast/health banner
+    } finally {
+      setReconnectingDrive(false);
+    }
+  };
 
   const pageTitle = (() => {
     const p = location.pathname;
@@ -164,6 +201,7 @@ export const VaultShell: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <SyncStatusPill compact />
             <button
               type="button"
               onClick={lockVault}
@@ -176,9 +214,13 @@ export const VaultShell: React.FC = () => {
         </header>
 
         {/* Scrollable Content (extra bottom padding clears floating mobile dock) */}
-        <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10">
+        <main className="flex-1 w-full max-w-[1120px] mx-auto px-4 sm:px-6 py-6 pb-28 lg:pb-10 flex flex-col">
           {!isOnline && (
-            <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 no-print">
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200 no-print"
+            >
               <WifiOff className="w-4 h-4 shrink-0 text-amber-500" />
               <span>
                 Offline Mode — Viewing and editing your local encrypted vault. Changes will queue
@@ -186,7 +228,80 @@ export const VaultShell: React.FC = () => {
               </span>
             </div>
           )}
-          <Outlet />
+
+          {needsDriveReconnect && location.pathname !== '/vault/sync' && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="mb-5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-100 no-print"
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                <span>
+                  {diagnostics.health === 'AUTHENTICATION_EXPIRED'
+                    ? 'Your Google Drive session expired. Local encrypted records remain safe — reconnect Drive to resume cloud sync.'
+                    : 'Google Drive permission is missing for z-secure (drive.file). Reconnect to restore cloud sync; local encrypted records remain intact.'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleReconnectDrive()}
+                  disabled={reconnectingDrive}
+                  className="min-h-[36px] px-3 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  {reconnectingDrive ? 'Connecting...' : 'Reconnect Drive'}
+                </button>
+                <Link
+                  to="/vault/sync"
+                  className="min-h-[36px] px-3 inline-flex items-center rounded-lg border border-amber-600/30 dark:border-amber-400/30 text-xs font-medium hover:bg-amber-500/10 transition-colors whitespace-nowrap"
+                >
+                  Sync Health
+                </Link>
+              </div>
+            </div>
+          )}
+
+          <div className="flex-1">
+            <VaultRouteErrorBoundary
+              resetKey={location.pathname}
+              envelope={envelope}
+              onLockVault={lockVault}
+            >
+              <Outlet />
+            </VaultRouteErrorBoundary>
+          </div>
+
+          {/* Unboxed High-Trust Footer Strip (zero-pill static metadata per UI_UX_SPEC.md) */}
+          <footer className="mt-10 pt-4 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-500 dark:text-slate-400 no-print">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                AES-256-GCM encrypted
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                Last Drive sync: {lastDriveSyncLabel}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Zero financial data touches external servers</span>
+            </div>
+            <div className="flex items-center gap-x-2">
+              <Link
+                to="/vault/sync"
+                className="hover:text-slate-900 dark:hover:text-white underline-offset-4 hover:underline"
+              >
+                Sync &amp; Drive
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link
+                to="/privacy-policy"
+                className="hover:text-slate-900 dark:hover:text-white underline-offset-4 hover:underline"
+              >
+                Privacy Policy
+              </Link>
+            </div>
+          </footer>
         </main>
       </div>
 

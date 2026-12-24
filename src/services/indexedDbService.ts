@@ -107,6 +107,11 @@ export async function findVaultsForFirebaseUid(firebaseUid: string): Promise<Loc
   return all.filter((r) => r.accountKey.startsWith(`${firebaseUid}::`));
 }
 
+export async function getAllLocalEncryptedVaults(): Promise<LocalVaultRecord[]> {
+  const db = await getLocalDb();
+  return db.getAll('vaultEnvelopes');
+}
+
 export async function deleteLocalVaultCache(accountKey: string): Promise<void> {
   const db = await getLocalDb();
   const tx = db.transaction(

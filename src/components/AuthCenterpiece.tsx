@@ -31,8 +31,12 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
   const [touched, setTouched] = useState(false);
   const [autoCompletedHint, setAutoCompletedHint] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
-  const [isCompletingLink, setIsCompletingLink] = useState(false);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const [isCompletingLink, setIsCompletingLink] = useState(
+    () => mode === 'page' && isCurrentUrlEmailLink() && Boolean(getPendingEmailLinkHint())
+  );
+  const [needsEmailConfirm] = useState(
+    () => mode === 'page' && isCurrentUrlEmailLink() && !getPendingEmailLinkHint()
+  );
   const [busyMode, setBusyMode] = useState<'google' | 'gmail' | 'link' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,17 +51,15 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
     }
   }, [hasVault, navigate, onClose, user]);
 
-  // Detect Firebase passwordless email-link callback on load (page mode)
+  // Complete Firebase passwordless email-link callback on load (page mode)
   useEffect(() => {
-    if (mode !== 'page') return;
-    if (!isCurrentUrlEmailLink()) return;
+    if (mode !== 'page' || !isCurrentUrlEmailLink()) return;
     const saved = getPendingEmailLinkHint();
-    if (!saved) {
-      setNeedsEmailConfirm(true);
-      return;
-    }
-    setIsCompletingLink(true);
+    if (!saved) return;
+
+    let cancelled = false;
     finishEmailLink(saved).catch((err) => {
+      if (cancelled) return;
       setError(
         err instanceof Error
           ? err.message
@@ -65,6 +67,9 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
       );
       setIsCompletingLink(false);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [finishEmailLink, mode]);
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {

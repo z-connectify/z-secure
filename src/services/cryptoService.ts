@@ -213,6 +213,17 @@ function decodeBase32(input: string, expectedBytes: number): Uint8Array<ArrayBuf
   return bytes;
 }
 
+function constantTimeEqualStrings(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const codeA = i < a.length ? a.charCodeAt(i) : 0;
+    const codeB = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= codeA ^ codeB;
+  }
+  return diff === 0;
+}
+
 export async function parseAndValidateRecoverySecret(
   formattedInput: string
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -225,7 +236,7 @@ export async function parseAndValidateRecoverySecret(
   const raw = decodeBase32(keyPart, RECOVERY_BYTES);
   const digest = new Uint8Array(await getSubtle().digest('SHA-256', raw));
   const expectedCheck = encodeBase32(digest.subarray(0, 3)).slice(0, 4);
-  if (providedCheck !== expectedCheck) {
+  if (!constantTimeEqualStrings(providedCheck, expectedCheck)) {
     raw.fill(0);
     throw new Error('Recovery key checksum mismatch. Please double-check each group.');
   }
@@ -622,21 +633,88 @@ export async function unlockVaultWithRecoverySecret(
   }
 }
 
+export type RecoveryVerificationFailure =
+  | 'paranoid_mode'
+  | 'invalid_format'
+  | 'checksum_mismatch'
+  | 'unwrap_failed'
+  | 'mac_failed';
+
+export interface RecoveryVerificationResult {
+  valid: boolean;
+  reason?: RecoveryVerificationFailure;
+}
+
+/**
+ * Verifies a user-entered Recovery Secret against the active envelope WITHOUT
+ * decrypting the financial payload into browser memory: validates envelope structure,
+ * performs constant-time Base32 checksum verification, unwraps the MEK via HKDF + AES-256-GCM
+ * AAD, verifies the keyed HMAC-SHA-256 envelope MAC, and zeroizes key buffers in finally.
+ */
+export async function verifyRecoverySecretForEnvelope(
+  envelopeInput: EncryptedVaultEnvelope,
+  recoverySecretFormatted: string
+): Promise<RecoveryVerificationResult> {
+  let envelope: EncryptedVaultEnvelope;
+  try {
+    envelope = await validateEnvelopeStructure(envelopeInput);
+  } catch {
+    return { valid: false, reason: 'mac_failed' };
+  }
+
+  if (envelope.paranoidMode || !envelope.wrappers.recovery) {
+    return { valid: false, reason: 'paranoid_mode' };
+  }
+
+  let recoveryRaw: Uint8Array<ArrayBuffer>;
+  try {
+    recoveryRaw = await parseAndValidateRecoverySecret(recoverySecretFormatted);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      valid: false,
+      reason: /checksum/i.test(msg) ? 'checksum_mismatch' : 'invalid_format',
+    };
+  }
+
+  try {
+    const rec = envelope.wrappers.recovery;
+    const salt = base64ToBytes(rec.kdf.saltB64);
+    const kek = await deriveRecoveryKek(recoveryRaw, salt);
+    let rawMek: Uint8Array<ArrayBuffer>;
+    try {
+      rawMek = await unwrapRawMek(rec.wrappedMekB64, rec.wrapIvB64, kek, {
+        cryptoVersion: envelope.cryptoVersion,
+        vaultId: envelope.vaultId,
+        wrapperKeyVersion: rec.wrapperKeyVersion,
+        wrapperType: 'recovery',
+      });
+    } catch {
+      return { valid: false, reason: 'unwrap_failed' };
+    }
+
+    try {
+      const envelopeMacKey = await deriveEnvelopeMacKey(rawMek, envelope.vaultId);
+      const macValid = await verifyEnvelopeMac(envelope, envelopeMacKey);
+      return macValid ? { valid: true } : { valid: false, reason: 'mac_failed' };
+    } finally {
+      rawMek.fill(0);
+    }
+  } finally {
+    recoveryRaw.fill(0);
+  }
+}
+
 /**
  * Tests whether a user-entered Recovery Secret validly unwraps the current vault MEK
- * without modifying any vault state.
+ * and passes envelope MAC verification without decrypting the payload or changing state.
  */
 export async function testRecoverySecret(
   envelope: EncryptedVaultEnvelope,
   recoverySecretFormatted: string
 ): Promise<boolean> {
-  if (envelope.paranoidMode || !envelope.wrappers.recovery) return false;
-  try {
-    await unlockVaultWithRecoverySecret(envelope, recoverySecretFormatted);
-    return true;
-  } catch {
-    return false;
-  }
+  const result = await verifyRecoverySecretForEnvelope(envelope, recoverySecretFormatted);
+  return result.valid;
 }
 
 /**

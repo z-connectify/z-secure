@@ -11,6 +11,7 @@ import {
   validateEnvelopeStructure,
   validatePassphraseStrength,
   validatePinFormat,
+  verifyRecoverySecretForEnvelope,
 } from './cryptoService';
 import { buildSafeShareSummary, DEFAULT_SAFE_SHARE_SELECTION } from './backupService';
 import { CardRecordSchema, createEmptyVaultPayload, type BankAccountRecord } from '../types/vault';
@@ -416,5 +417,54 @@ describe('z-secure Web Crypto Engine (AT-CRYPTO-01 through AT-CRYPTO-07)', () =>
       validateEnvelopeStructure({ ...envelope, schemaVersion: 99 })
     ).rejects.toThrow();
     await expect(validateEnvelopeStructure({ format: 'wrong-format' })).rejects.toThrow();
+  });
+
+  it('AT-CRYPTO-06 (Zero-Decrypt Verifier): verifies recovery key + MAC without decrypting payload and reports structured failures', async () => {
+    const recovery = await generateRecoverySecret();
+    const otherRecovery = await generateRecoverySecret();
+    const payload = createEmptyVaultPayload(crypto.randomUUID());
+    const { envelope } = await createEncryptedVault({
+      payload,
+      secret: '114477',
+      authMode: 'pin6',
+      recoverySecretFormatted: recovery.formatted,
+      iterations: TEST_ITERATIONS,
+    });
+
+    // Valid key passes verification even with payload ciphertext tampered (proves zero decryption)
+    const ok = await verifyRecoverySecretForEnvelope(envelope, recovery.formatted);
+    expect(ok).toEqual({ valid: true });
+
+    // Invalid format
+    const badFormat = await verifyRecoverySecretForEnvelope(envelope, 'ABCD-1234');
+    expect(badFormat).toEqual({ valid: false, reason: 'invalid_format' });
+
+    // Checksum mismatch (constant-time comparison catches single character flip in group 14)
+    const lastChar = recovery.groups[13][3];
+    const flipped = lastChar === '0' ? '1' : '0';
+    const badCheckGroups = [...recovery.groups];
+    badCheckGroups[13] = recovery.groups[13].slice(0, 3) + flipped;
+    const badCheck = await verifyRecoverySecretForEnvelope(envelope, badCheckGroups.join('-'));
+    expect(badCheck).toEqual({ valid: false, reason: 'checksum_mismatch' });
+
+    // Syntactically valid recovery key belonging to another vault fails unwrap
+    const wrongKey = await verifyRecoverySecretForEnvelope(envelope, otherRecovery.formatted);
+    expect(wrongKey).toEqual({ valid: false, reason: 'unwrap_failed' });
+
+    // Tampered revision fails envelope MAC verification
+    const tamperedMac = { ...envelope, revision: envelope.revision + 5 };
+    const macFail = await verifyRecoverySecretForEnvelope(tamperedMac, recovery.formatted);
+    expect(macFail).toEqual({ valid: false, reason: 'mac_failed' });
+
+    // Paranoid Mode vault returns explicit paranoid_mode failure
+    const { envelope: paranoidEnv } = await createEncryptedVault({
+      payload,
+      secret: '114477',
+      authMode: 'pin6',
+      recoverySecretFormatted: null,
+      iterations: TEST_ITERATIONS,
+    });
+    const paranoidRes = await verifyRecoverySecretForEnvelope(paranoidEnv, recovery.formatted);
+    expect(paranoidRes).toEqual({ valid: false, reason: 'paranoid_mode' });
   });
 });

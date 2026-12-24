@@ -17,13 +17,16 @@ import {
 } from 'lucide-react';
 import { useVault } from '../context/VaultContext';
 import { useTheme } from '../hooks/useTheme';
+import { useSyncStatus } from '../hooks/useSyncStatus';
 import { ConfirmModal } from '../components/CommonUI';
+import { SyncStatusPill } from '../components/SyncStatusPill';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import {
   generateRecoverySecret,
-  testRecoverySecret,
   validatePassphraseStrength,
   validatePinFormat,
+  verifyRecoverySecretForEnvelope,
+  type RecoveryVerificationFailure,
 } from '../services/cryptoService';
 import { deleteMemberRecord, updateMemberDisplayName } from '../services/firebaseClient';
 import type { ThemePreference, VaultAuthMode, VaultEncryptedSettings } from '../types/vault';
@@ -64,6 +67,7 @@ export const SettingsPage: React.FC = () => {
   // Test Recovery Key state
   const [testRecInput, setTestRecInput] = useState('');
   const [testRecStatus, setTestRecStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
+  const [testRecError, setTestRecError] = useState<RecoveryVerificationFailure | null>(null);
   const [testingRec, setTestingRec] = useState(false);
 
   // Rotate / Re-enable Recovery Key state
@@ -173,9 +177,15 @@ export const SettingsPage: React.FC = () => {
     if (!envelope || !testRecInput.trim()) return;
     setTestingRec(true);
     setTestRecStatus('idle');
+    setTestRecError(null);
     try {
-      const ok = await testRecoverySecret(envelope, testRecInput.trim());
-      setTestRecStatus(ok ? 'valid' : 'invalid');
+      const result = await verifyRecoverySecretForEnvelope(envelope, testRecInput.trim());
+      if (result.valid) {
+        setTestRecStatus('valid');
+      } else {
+        setTestRecStatus('invalid');
+        setTestRecError(result.reason ?? 'unwrap_failed');
+      }
     } finally {
       setTestingRec(false);
     }
@@ -298,17 +308,45 @@ export const SettingsPage: React.FC = () => {
   };
 
   const settings = vaultPayload?.settings;
+  const syncStatus = useSyncStatus();
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Vault Security &amp; Settings
-        </h2>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Manage your Master credential, Recovery Key, Paranoid Mode, auto-lock timers, and device
-          storage.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Vault Security &amp; Settings
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+            Manage your Master credential, Recovery Key, Paranoid Mode, auto-lock timers, and device
+            storage.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+          <SyncStatusPill />
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums">
+            v{syncStatus.localVersion || envelope?.revision || 0}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>AES-256-GCM encrypted</span>
+          {syncStatus.lastSyncedAt && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                Synced{' '}
+                {new Date(syncStatus.lastSyncedAt).toLocaleString([], {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            </>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>Zero financial data on external servers</span>
+        </div>
       </div>
 
       {/* 1. Profile & Minimal Directory */}
@@ -333,7 +371,7 @@ export const SettingsPage: React.FC = () => {
               htmlFor="settings-display-name"
               className="block text-xs font-medium text-slate-600 dark:text-slate-400"
             >
-              Directory Display Name (only field stored in Firestore)
+              Directory Display Name (only profile field in Firestore; sync uses version/timestamp only)
             </label>
             <div className="mt-1.5 flex gap-2">
               <input
@@ -717,12 +755,20 @@ export const SettingsPage: React.FC = () => {
             {testRecStatus === 'valid' && (
               <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" />
-                Verified — this Recovery Key successfully unwraps your active vault.
+                Verified — this Recovery Key unwraps your active MEK and passes envelope integrity (payload stayed encrypted).
               </p>
             )}
             {testRecStatus === 'invalid' && (
               <p className="text-xs text-red-600 dark:text-red-400">
-                Recovery Key did not match or failed checksum verification.
+                {testRecError === 'invalid_format'
+                  ? 'Invalid Recovery Key format. Enter all 14 four-character groups.'
+                  : testRecError === 'checksum_mismatch'
+                  ? 'Recovery Key checksum mismatch. Double-check each character group.'
+                  : testRecError === 'mac_failed'
+                  ? 'Vault envelope integrity check failed (possible tampering or rollback).'
+                  : testRecError === 'paranoid_mode'
+                  ? 'Recovery is permanently disabled because Paranoid Mode is active.'
+                  : 'Recovery Key did not match this vault revision.'}
               </p>
             )}
           </form>
