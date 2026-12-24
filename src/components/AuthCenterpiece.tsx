@@ -328,7 +328,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                           : 'Continue with Google'}
                       </span>
                     </motion.button>
-                    <p className="mt-2 text-[11px] text-slate-400 text-center">
+                    <p className="mt-2 text-[9.5px] sm:text-[10.5px] text-slate-400 text-center whitespace-nowrap tracking-[-0.01em]">
                       Always opens Google’s multi-account chooser so you select the exact profile.
                     </p>
                   </div>

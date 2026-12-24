@@ -45,15 +45,26 @@ export { DRIVE_FILE_SCOPE };
 export const DESIGNATED_ADMIN_EMAIL = 'avijit.connectify@gmail.com';
 const EMAIL_LINK_PENDING_KEY = 'z_secure_pending_email_link';
 
-// Single Firebase App initialization reused across Auth, Firestore, and Workspace OAuth
-const app = initializeApp(firebaseConfig);
+export const EXPECTED_FIREBASE_PROJECT_ID = 'z-ee20f';
+
+// Single Firebase App initialization strictly from firebase-applet-config.json (never overridden by VITE_FIREBASE_* env vars)
+const firebaseApp = initializeApp(firebaseConfig);
+if (firebaseApp.options.projectId !== EXPECTED_FIREBASE_PROJECT_ID) {
+  throw new Error(
+    `Firebase configuration mismatch: expected project "${EXPECTED_FIREBASE_PROJECT_ID}", received "${firebaseApp.options.projectId ?? 'unset'}".`
+  );
+}
+if (import.meta.env.DEV) {
+  console.info('Firebase initialized for project:', firebaseApp.options.projectId);
+}
+
 const firestoreDatabaseId = (
   firebaseConfig as { firestoreDatabaseId?: string }
 ).firestoreDatabaseId?.trim();
 export const db = firestoreDatabaseId
-  ? getFirestore(app, firestoreDatabaseId)
-  : getFirestore(app);
-export const auth = getAuth(app);
+  ? getFirestore(firebaseApp, firestoreDatabaseId)
+  : getFirestore(firebaseApp);
+export const auth = getAuth(firebaseApp);
 
 // Strictly in-memory Google Drive OAuth access token cache (NEVER persisted to localStorage/sessionStorage/IndexedDB)
 let cachedDriveAccessToken: string | null = null;
