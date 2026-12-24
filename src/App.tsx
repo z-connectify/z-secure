@@ -87,8 +87,15 @@ const AppShell: React.FC = () => {
         <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy/*" element={<PrivacyPolicyPage />} />
         <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy-policy/*" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy.html" element={<PrivacyPolicyPage />} />
         <Route path="/terms" element={<TermsPage />} />
+        <Route path="/terms/*" element={<TermsPage />} />
+        <Route path="/terms-of-service" element={<TermsPage />} />
+        <Route path="/terms-of-service/*" element={<TermsPage />} />
+        <Route path="/terms.html" element={<TermsPage />} />
 
         {/* Authenticated Pre-Vault Routes */}
         <Route element={<RequireAuth />}>

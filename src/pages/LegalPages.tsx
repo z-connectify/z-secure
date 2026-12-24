@@ -16,7 +16,7 @@ const LegalShell: React.FC<{
           className="min-h-[38px] px-3.5 inline-flex items-center gap-2 rounded-[10px] border border-slate-200 dark:border-white/12 bg-white dark:bg-[#10141D] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Home
+          Return Home
         </Link>
         <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
           <Link
