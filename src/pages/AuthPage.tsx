@@ -23,7 +23,7 @@ export const AuthPage: React.FC = () => {
           Back to z-secure
         </Link>
         <Link
-          to="/privacy-policy"
+          to="/privacy"
           className="text-xs font-medium text-slate-400 hover:text-emerald-300 transition-colors"
         >
           Privacy Policy

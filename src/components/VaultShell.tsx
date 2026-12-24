@@ -295,7 +295,7 @@ export const VaultShell: React.FC = () => {
               </Link>
               <span aria-hidden="true">·</span>
               <Link
-                to="/privacy-policy"
+                to="/privacy"
                 className="hover:text-slate-900 dark:hover:text-white underline-offset-4 hover:underline"
               >
                 Privacy Policy

@@ -13,10 +13,10 @@ const LegalShell: React.FC<{
       <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+          className="min-h-[38px] px-3.5 inline-flex items-center gap-2 rounded-[10px] border border-slate-200 dark:border-white/12 bg-white dark:bg-[#10141D] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors whitespace-nowrap"
         >
-          <ArrowLeft className="w-4 h-4" />
-          z-secure
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Home
         </Link>
         <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
           <Link
@@ -40,7 +40,7 @@ const LegalShell: React.FC<{
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
         <span>z-secure · Client-side AES-256-GCM zero-knowledge vault</span>
         <div className="flex items-center gap-3">
-          <Link to="/privacy-policy" className="hover:text-slate-900 dark:hover:text-white">
+          <Link to="/privacy" className="hover:text-slate-900 dark:hover:text-white">
             Privacy Policy
           </Link>
           <span aria-hidden="true">·</span>
@@ -158,7 +158,7 @@ export const TermsPage: React.FC = () => (
   <LegalShell
     title="Terms of Service"
     updated="December 24, 2026"
-    alternateLink={{ to: '/privacy-policy', label: 'Privacy Policy' }}
+    alternateLink={{ to: '/privacy', label: 'Privacy Policy' }}
   >
     <section>
       <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">

@@ -998,7 +998,7 @@ export const SettingsPage: React.FC = () => {
             Session &amp; Data Controls
           </h3>
           <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-            <Link to="/privacy-policy" className="hover:text-emerald-500 underline">
+            <Link to="/privacy" className="hover:text-emerald-500 underline">
               Privacy Policy
             </Link>
             <Link to="/terms" className="hover:text-emerald-500 underline">

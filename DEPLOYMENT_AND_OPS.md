@@ -50,7 +50,7 @@ bun run build       # Produces static bundle + PWA manifest + Workbox SW in dist
      curl -sI https://z-secure.info/vault/settings | grep -iE 'HTTP/|strict-transport-security|content-security-policy|x-content-type-options|referrer-policy|cross-origin-opener-policy|permissions-policy'
      ```
    - Confirm:
-     - HTTP `200` on hard refresh of `/vault/settings`, `/admin`, `/privacy-policy`, `/terms`.
+     - HTTP `200` on hard refresh of `/vault/settings`, `/admin`, `/privacy`, `/privacy-policy`, `/terms`.
      - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
      - `Cross-Origin-Opener-Policy: same-origin-allow-popups` (required so Google OAuth popups communicate back cleanly)
      - `Content-Security-Policy` includes `frame-ancestors 'none'`, `object-src 'none'`, `accounts.google.com`, `apis.google.com`, `*.googleapis.com`, `*.firebaseapp.com`.
@@ -104,7 +104,7 @@ While `firestore.rules` includes a verified Google Sign-In bootstrap fallback fo
 2. **OAuth Consent Screen:**
    - User Type: **External**.
    - App name: `z-secure`, User support email & Developer contact: `avijit.connectify@gmail.com`.
-   - App domain: Home page `https://z-secure.info`, Privacy Policy `https://z-secure.info/privacy-policy`, Terms `https://z-secure.info/terms`.
+   - App domain: Home page `https://z-secure.info`, Privacy Policy `https://z-secure.info/privacy` (alias `/privacy-policy` also works), Terms `https://z-secure.info/terms`.
    - Scopes: Add strictly **`https://www.googleapis.com/auth/drive.file`** (Non-sensitive per-file access; never add broad `drive` or `drive.readonly` scopes).
 3. **OAuth 2.0 Web Client ID (for `VITE_GOOGLE_OAUTH_CLIENT_ID`):**
    - Go to **APIs & Services → Credentials → Create Credentials → OAuth client ID → Web application**.
