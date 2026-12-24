@@ -60,7 +60,7 @@ bun run build       # Produces static bundle + PWA manifest + Workbox SW in dist
 ## 3. Firebase Authentication & Firestore Setup
 
 1. **Firebase Project & Database:**
-   - Ensure `firebase-applet-config.json` matches your production Firebase project (`gen-lang-client-0064314713` or your dedicated production Firebase project) and Firestore Database ID.
+   - Ensure `firebase-applet-config.json` matches your production Firebase project (`z-ee20f`) and default Firestore database.
 2. **Enable Auth Providers (Firebase Console → Authentication → Sign-in method):**
    - Enable **Google** sign-in provider.
    - Enable **Email/Password** → toggle **Email link (passwordless sign-in)** ON.

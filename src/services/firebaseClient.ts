@@ -47,10 +47,12 @@ const EMAIL_LINK_PENDING_KEY = 'z_secure_pending_email_link';
 
 // Single Firebase App initialization reused across Auth, Firestore, and Workspace OAuth
 const app = initializeApp(firebaseConfig);
-const firestoreDatabaseId =
-  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-  'ai-studio-9b1281f3-e24c-4987-ada6-72ac7fe68688';
-export const db = getFirestore(app, firestoreDatabaseId);
+const firestoreDatabaseId = (
+  firebaseConfig as { firestoreDatabaseId?: string }
+).firestoreDatabaseId?.trim();
+export const db = firestoreDatabaseId
+  ? getFirestore(app, firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 
 // Strictly in-memory Google Drive OAuth access token cache (NEVER persisted to localStorage/sessionStorage/IndexedDB)
