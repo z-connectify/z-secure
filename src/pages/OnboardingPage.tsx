@@ -157,15 +157,17 @@ export const OnboardingPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100 flex flex-col">
-      <header className="px-4 sm:px-6 h-16 flex items-center justify-between max-w-3xl w-full mx-auto">
-        <span className="font-display font-bold text-base">z-secure</span>
-        <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <span className="truncate max-w-[180px]">{user?.email}</span>
+    <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100 flex flex-col">
+      <header className="px-3 sm:px-6 h-11 sm:h-14 flex items-center justify-between max-w-3xl w-full mx-auto shrink-0">
+        <span className="font-display font-bold text-sm sm:text-base whitespace-nowrap shrink-0">
+          z-secure
+        </span>
+        <div className="flex items-center gap-3 text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 min-w-0">
+          <span className="truncate max-w-[140px] sm:max-w-[200px] font-mono">{user?.email}</span>
           <button
             type="button"
             onClick={() => void signOut()}
-            className="inline-flex items-center gap-1.5 hover:text-slate-900 dark:hover:text-white"
+            className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -173,16 +175,16 @@ export const OnboardingPage: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
-        <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-6 sm:p-8">
-          <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-6">
+        <div className="w-full max-w-[380px] sm:max-w-[420px] rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-4 sm:p-6 space-y-3.5 sm:space-y-4 shadow-[0_16px_48px_rgba(15,23,42,0.06)] dark:shadow-[0_24px_64px_rgba(0,0,0,0.55)]">
+          <p className="text-[11px] sm:text-xs font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
             Step {step} of 3 · Vault Setup
           </p>
 
           {error && (
             <div
               role="alert"
-              className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300"
+              className="rounded-xl border border-red-500/30 bg-red-500/10 p-2.5 sm:p-3 text-[11px] sm:text-xs leading-snug text-red-700 dark:text-red-300"
             >
               {error}
             </div>
@@ -190,31 +192,35 @@ export const OnboardingPage: React.FC = () => {
 
           {/* Step 1: Google Drive Storage Connection */}
           {step === 1 && (
-            <div className="mt-4">
-              <div className="flex items-center gap-2.5">
-                <Cloud className="w-5 h-5 text-blue-500" />
-                <h1 className="font-display text-2xl font-bold">Connect Google Drive storage</h1>
+            <div className="space-y-3.5 sm:space-y-4">
+              <div className="flex items-center gap-2">
+                <Cloud className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500 shrink-0" />
+                <h1 className="font-display text-base sm:text-xl font-bold [text-wrap:balance]">
+                  Connect Google Drive storage
+                </h1>
               </div>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                z-secure stores your encrypted <span className="font-mono text-xs">vault.json</span>{' '}
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                z-secure stores your encrypted <span className="font-mono text-[11px] sm:text-xs">vault.json</span>{' '}
                 and up to 3 encrypted backup snapshots in your own Google Drive under a dedicated{' '}
-                <span className="font-mono text-xs">z-secure/</span> folder.
+                <span className="font-mono text-[11px] sm:text-xs">z-secure/</span> folder.
               </p>
 
-              <div className="mt-6 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161C28] p-4 space-y-2 text-xs">
+              <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161C28] p-3 space-y-2 text-[11px] sm:text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">z-secure Identity</span>
-                  <span className="font-mono text-slate-900 dark:text-slate-100">{user?.email}</span>
+                  <span className="text-slate-500 dark:text-slate-400 shrink-0">z-secure Identity</span>
+                  <span className="font-mono text-slate-900 dark:text-slate-100 truncate">
+                    {user?.email}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Connected Drive Vault Owner</span>
-                  <span className="font-mono text-slate-900 dark:text-slate-100">
+                  <span className="text-slate-500 dark:text-slate-400 shrink-0">Drive Vault Owner</span>
+                  <span className="font-mono text-slate-900 dark:text-slate-100 truncate">
                     {hasDriveToken && driveOwnerEmail ? driveOwnerEmail : 'Not connected yet'}
                   </span>
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5 pt-1">
                 {!hasDriveToken ? (
                   <GoogleSignInButton
                     onClick={() => void handleConnectDrive()}
@@ -223,23 +229,23 @@ export const OnboardingPage: React.FC = () => {
                     className="w-full"
                   />
                 ) : (
-                  <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400 font-medium">
-                    <Check className="w-4 h-4" />
-                    Google Drive ready ({driveOwnerEmail})
+                  <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Google Drive ready ({driveOwnerEmail})</span>
                   </div>
                 )}
 
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="w-full min-h-[44px] rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors"
+                  className="w-full py-2.5 px-4 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition-colors"
                 >
                   {hasDriveToken ? 'Continue to Master Key Setup' : 'Continue Local-Only for Now'}
                 </button>
               </div>
 
               {!hasDriveToken && (
-                <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+                <p className="text-[11px] sm:text-xs leading-snug text-amber-700 dark:text-amber-400">
                   Without Google Drive connected, your encrypted vault lives only in browser storage
                   and could be lost if browser data is cleared.
                 </p>
@@ -249,24 +255,26 @@ export const OnboardingPage: React.FC = () => {
 
           {/* Step 2: Master PIN or Passphrase */}
           {step === 2 && (
-            <div className="mt-4">
-              <div className="flex items-center gap-2.5">
-                <Lock className="w-5 h-5 text-emerald-500" />
-                <h1 className="font-display text-2xl font-bold">Set your Master unlock credential</h1>
+            <div className="space-y-3.5 sm:space-y-4">
+              <div className="flex items-center gap-2">
+                <Lock className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 shrink-0" />
+                <h1 className="font-display text-base sm:text-xl font-bold [text-wrap:balance]">
+                  Set your Master unlock credential
+                </h1>
               </div>
 
               {/* Segmented mode selector */}
-              <div className="mt-5 grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#161C28]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#161C28]">
                 <button
                   type="button"
                   onClick={() => {
                     setAuthMode('pin6');
                     setError(null);
                   }}
-                  className={`min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
+                  className={`py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
                     authMode === 'pin6'
                       ? 'bg-white dark:bg-[#10141D] text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   6-Digit Master PIN
@@ -277,10 +285,10 @@ export const OnboardingPage: React.FC = () => {
                     setAuthMode('passphrase');
                     setError(null);
                   }}
-                  className={`min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
+                  className={`py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap ${
                     authMode === 'passphrase'
                       ? 'bg-white dark:bg-[#10141D] text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   Stronger Passphrase
@@ -288,9 +296,9 @@ export const OnboardingPage: React.FC = () => {
               </div>
 
               {authMode === 'pin6' ? (
-                <div className="mt-5">
-                  <div className="mb-5 rounded-xl border border-amber-500/25 bg-amber-500/8 p-3.5 text-xs leading-relaxed text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
+                <div className="space-y-3.5 sm:space-y-4">
+                  <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 p-2.5 sm:p-3 text-[11px] sm:text-xs leading-snug text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 mt-0.5 text-amber-500" />
                     <span>
                       <strong>Honest security note:</strong> A 6-digit PIN is convenient for quick
                       unlocking, but has low entropy if an attacker copies your encrypted Drive file
@@ -307,13 +315,13 @@ export const OnboardingPage: React.FC = () => {
                       label="Choose a 6-digit Master PIN"
                     />
                   ) : (
-                    <div>
+                    <div className="space-y-2.5">
                       <PinKeypad
                         value={pinConfirm}
                         onChange={setPinConfirm}
                         label="Confirm your 6-digit Master PIN"
                       />
-                      <div className="mt-4 text-center">
+                      <div className="text-center">
                         <button
                           type="button"
                           onClick={() => {
@@ -321,7 +329,7 @@ export const OnboardingPage: React.FC = () => {
                             setPinConfirm('');
                             setPinStage('enter');
                           }}
-                          className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                          className="text-[11px] sm:text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors"
                         >
                           Start PIN entry over
                         </button>
@@ -330,13 +338,13 @@ export const OnboardingPage: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="mt-5 space-y-4">
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                <div className="space-y-3">
+                  <p className="text-[11px] sm:text-xs leading-snug text-slate-600 dark:text-slate-300">
                     Use at least 12 characters combining uppercase, lowercase, numbers, and symbols
                     for strong protection against offline guessing.
                   </p>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    <label className="block text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
                       Master Passphrase
                     </label>
                     <input
@@ -344,11 +352,11 @@ export const OnboardingPage: React.FC = () => {
                       value={passphrase}
                       onChange={(e) => setPassphrase(e.target.value)}
                       autoComplete="new-password"
-                      className="mt-1.5 w-full min-h-[44px] rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3.5 text-sm font-mono"
+                      className="mt-1 w-full h-10 sm:h-11 rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3 text-sm font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                    <label className="block text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
                       Confirm Passphrase
                     </label>
                     <input
@@ -356,24 +364,24 @@ export const OnboardingPage: React.FC = () => {
                       value={passphraseConfirm}
                       onChange={(e) => setPassphraseConfirm(e.target.value)}
                       autoComplete="new-password"
-                      className="mt-1.5 w-full min-h-[44px] rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3.5 text-sm font-mono"
+                      className="mt-1 w-full h-10 sm:h-11 rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3 text-sm font-mono"
                     />
                   </div>
                 </div>
               )}
 
-              <div className="mt-6 flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="min-h-[44px] px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-sm font-medium"
+                  className="py-2.5 px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
                 >
                   Back
                 </button>
                 <button
                   type="button"
                   onClick={handleContinueFromCredential}
-                  className="min-h-[44px] px-5 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium"
+                  className="py-2.5 px-4 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
                 >
                   Continue to Recovery Key
                 </button>
@@ -383,23 +391,24 @@ export const OnboardingPage: React.FC = () => {
 
           {/* Step 3: 256-bit Recovery Key Display & Verification Challenge */}
           {step === 3 && (
-            <div className="mt-4">
-              <div className="flex items-center gap-2.5">
-                <KeyRound className="w-5 h-5 text-emerald-500" />
-                <h1 className="font-display text-2xl font-bold">Save your 256-bit Recovery Key</h1>
+            <div className="space-y-3.5 sm:space-y-4">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500 shrink-0" />
+                <h1 className="font-display text-base sm:text-xl font-bold [text-wrap:balance]">
+                  Save your 256-bit Recovery Key
+                </h1>
               </div>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                This random 256-bit key is generated on your device and never stored in plaintext. If
-                you forget your Master PIN or Passphrase, this is the only way to recover your
-                vault.
+              <p className="text-[11px] sm:text-xs leading-snug text-slate-600 dark:text-slate-300">
+                Generated on your device and never stored in plaintext. If you forget your Master
+                PIN or Passphrase, this is the only way to recover your vault.
               </p>
 
-              <div className="mt-5 rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] p-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="rounded-xl border border-slate-200 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] p-2.5 sm:p-3">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
                   {recoveryGroups.map((g, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-slate-200 dark:border-white/8 bg-white dark:bg-[#10141D] px-2.5 py-2 flex items-center justify-between text-xs"
+                      className="rounded-lg border border-slate-200 dark:border-white/8 bg-white dark:bg-[#10141D] px-2 py-1.5 flex items-center justify-between text-[11px] sm:text-xs"
                     >
                       <span className="text-slate-400 tabular-nums">{idx + 1}.</span>
                       <span className="font-mono font-semibold text-slate-900 dark:text-emerald-300">
@@ -408,11 +417,11 @@ export const OnboardingPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <div className="mt-3 flex justify-end">
+                <div className="mt-2.5 flex justify-end">
                   <button
                     type="button"
                     onClick={() => void handleCopyRecovery()}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                    className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     Copy Recovery Key
@@ -420,9 +429,9 @@ export const OnboardingPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <label className="block text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
                     Verify Group #{challengeIndices[0] + 1}
                   </label>
                   <input
@@ -431,11 +440,11 @@ export const OnboardingPage: React.FC = () => {
                     value={challengeA}
                     onChange={(e) => setChallengeA(e.target.value.toUpperCase())}
                     placeholder="XXXX"
-                    className="mt-1.5 w-full min-h-[44px] rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3.5 font-mono text-sm uppercase"
+                    className="mt-1 w-full h-10 rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3 font-mono text-xs sm:text-sm uppercase"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <label className="block text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-300">
                     Verify Group #{challengeIndices[1] + 1}
                   </label>
                   <input
@@ -444,17 +453,17 @@ export const OnboardingPage: React.FC = () => {
                     value={challengeB}
                     onChange={(e) => setChallengeB(e.target.value.toUpperCase())}
                     placeholder="XXXX"
-                    className="mt-1.5 w-full min-h-[44px] rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3.5 font-mono text-sm uppercase"
+                    className="mt-1 w-full h-10 rounded-[10px] border border-slate-300 dark:border-white/12 bg-slate-50 dark:bg-[#161C28] px-3 font-mono text-xs sm:text-sm uppercase"
                   />
                 </div>
               </div>
 
-              <label className="mt-4 flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <label className="flex items-start gap-2 text-[11px] sm:text-xs leading-snug text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={savedConfirmed}
                   onChange={(e) => setSavedConfirmed(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-emerald-600"
+                  className="mt-0.5 rounded border-slate-300 text-emerald-600 shrink-0"
                 />
                 <span>
                   I have stored this Recovery Key securely offline and understand z-secure cannot
@@ -462,12 +471,12 @@ export const OnboardingPage: React.FC = () => {
                 </span>
               </label>
 
-              <div className="mt-6 flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 pt-1">
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => setStep(2)}
-                  className="min-h-[44px] px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-sm font-medium"
+                  className="py-2.5 px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-xs sm:text-sm font-medium hover:bg-slate-50 dark:hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
                 >
                   Back
                 </button>
@@ -475,10 +484,10 @@ export const OnboardingPage: React.FC = () => {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleActivateVault()}
-                  className="min-h-[44px] px-5 inline-flex items-center gap-2 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-50"
+                  className="py-2.5 px-4 inline-flex items-center gap-1.5 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
-                  <ShieldCheck className="w-4 h-4" />
-                  {busy ? 'Encrypting Vault...' : 'Create Encrypted Vault'}
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  {busy ? 'Encrypting...' : 'Create Encrypted Vault'}
                 </button>
               </div>
             </div>
