@@ -1,0 +1,560 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  sendSignInLinkToEmail,
+  isSignInWithEmailLink,
+  signInWithEmailLink,
+  reauthenticateWithPopup,
+  signOut as firebaseSignOut,
+  onAuthStateChanged,
+  type User,
+} from 'firebase/auth';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  getDocFromServer,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  collection,
+  query,
+  orderBy,
+  limit,
+  startAfter,
+  getDocs,
+  getCountFromServer,
+  serverTimestamp,
+  documentId,
+  type QueryDocumentSnapshot,
+  type DocumentData,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import type { MemberDirectoryRow } from '../types/vault';
+
+export const DESIGNATED_ADMIN_EMAIL = 'avijit.connectify@gmail.com';
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const EMAIL_LINK_PENDING_KEY = 'z_secure_pending_email_link';
+
+// Single Firebase App initialization reused across Auth, Firestore, and Workspace OAuth
+const app = initializeApp(firebaseConfig);
+const firestoreDatabaseId =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-9b1281f3-e24c-4987-ada6-72ac7fe68688';
+export const db = getFirestore(app, firestoreDatabaseId);
+export const auth = getAuth(app);
+
+// Strictly in-memory Google Drive OAuth access token cache (NEVER persisted to localStorage/sessionStorage/IndexedDB)
+let cachedDriveAccessToken: string | null = null;
+let cachedDriveOwnerEmail: string | null = null;
+let isSigningIn = false;
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+// Mandatory startup Firestore connection validation
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+export function getInMemoryDriveToken(): string | null {
+  return cachedDriveAccessToken;
+}
+
+export function getInMemoryDriveOwnerEmail(): string | null {
+  return cachedDriveOwnerEmail;
+}
+
+export function clearInMemoryDriveToken(): void {
+  cachedDriveAccessToken = null;
+}
+
+export function setInMemoryDriveSession(token: string | null, ownerEmail: string | null): void {
+  cachedDriveAccessToken = token;
+  if (ownerEmail) {
+    cachedDriveOwnerEmail = ownerEmail;
+  }
+}
+
+export function subscribeToAuth(callback: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, (user) => {
+    if (!user && !isSigningIn) {
+      cachedDriveAccessToken = null;
+      cachedDriveOwnerEmail = null;
+    }
+    callback(user);
+  });
+}
+
+function buildGoogleProvider(
+  requestDriveScope: boolean,
+  selectAccount = true,
+  loginHint?: string
+): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  if (requestDriveScope) {
+    provider.addScope(DRIVE_FILE_SCOPE);
+  }
+  const customParams: Record<string, string> = {};
+  if (selectAccount) {
+    customParams.prompt = 'select_account';
+  }
+  const normalizedHint = loginHint?.trim().toLowerCase();
+  if (normalizedHint) {
+    customParams.login_hint = normalizedHint;
+  }
+  if (Object.keys(customParams).length > 0) {
+    provider.setCustomParameters(customParams);
+  }
+  return provider;
+}
+
+/**
+ * Primary Google Sign-In via popup. Requests least-privilege drive.file scope so
+ * the user can immediately sync their encrypted vault.
+ */
+export async function signInWithGoogle(options?: {
+  requestDriveScope?: boolean;
+  selectAccount?: boolean;
+  loginHint?: string;
+}): Promise<{ user: User; accessToken: string | null; driveOwnerEmail: string | null }> {
+  isSigningIn = true;
+  try {
+    const provider = buildGoogleProvider(
+      options?.requestDriveScope ?? true,
+      options?.selectAccount ?? true,
+      options?.loginHint
+    );
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const accessToken = credential?.accessToken ?? null;
+    const driveOwnerEmail = result.user.email ?? null;
+    if (accessToken) {
+      cachedDriveAccessToken = accessToken;
+      cachedDriveOwnerEmail = driveOwnerEmail;
+    }
+    await ensureMemberDirectoryRecord(result.user);
+    return { user: result.user, accessToken, driveOwnerEmail };
+  } finally {
+    isSigningIn = false;
+  }
+}
+
+export interface DriveConnectResult {
+  accessToken: string;
+  driveOwnerEmail: string | null;
+  authStrategy: 'gis_isolated' | 'firebase_popup';
+}
+
+interface GisTokenResponse {
+  access_token?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GisTokenClient {
+  requestAccessToken: (overrideConfig?: { prompt?: string; hint?: string }) => void;
+}
+
+interface WindowWithGis extends Window {
+  google?: {
+    accounts?: {
+      oauth2?: {
+        initTokenClient: (config: {
+          client_id: string;
+          scope: string;
+          prompt?: string;
+          callback: (resp: GisTokenResponse) => void;
+          error_callback?: (err: { type?: string; message?: string }) => void;
+        }) => GisTokenClient;
+      };
+    };
+  };
+}
+
+let gisScriptPromise: Promise<void> | null = null;
+
+export function getGisClientId(): string {
+  const val = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
+    ?.VITE_GOOGLE_OAUTH_CLIENT_ID;
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+export function hasSeparateGisClientId(): boolean {
+  return getGisClientId().length > 0;
+}
+
+function loadGisScript(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Identity Services requires a browser environment.'));
+  }
+  const win = window as WindowWithGis;
+  if (win.google?.accounts?.oauth2?.initTokenClient) {
+    return Promise.resolve();
+  }
+  if (gisScriptPromise) return gisScriptPromise;
+
+  gisScriptPromise = new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener(
+        'error',
+        () => {
+          gisScriptPromise = null;
+          reject(new Error('Failed to load Google Identity Services script.'));
+        },
+        { once: true }
+      );
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      gisScriptPromise = null;
+      reject(new Error('Failed to load Google Identity Services script.'));
+    };
+    document.head.appendChild(script);
+  });
+
+  return gisScriptPromise;
+}
+
+async function resolveDriveEmailFromToken(accessToken: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)',
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.user?.emailAddress === 'string' ? data.user.emailAddress : null;
+  } catch {
+    return null;
+  }
+}
+
+async function requestIsolatedDriveTokenWithGis(
+  clientId: string,
+  selectAccount: boolean
+): Promise<DriveConnectResult> {
+  await loadGisScript();
+  const oauth2 = (window as WindowWithGis).google?.accounts?.oauth2;
+  if (!oauth2?.initTokenClient) {
+    throw new Error('Google Identity Services OAuth client is unavailable.');
+  }
+
+  const accessToken = await new Promise<string>((resolve, reject) => {
+    const client = oauth2.initTokenClient({
+      client_id: clientId,
+      scope: DRIVE_FILE_SCOPE,
+      prompt: selectAccount ? 'select_account consent' : '',
+      callback: (resp) => {
+        if (resp.error) {
+          reject(
+            new Error(
+              resp.error_description ||
+                `Google Drive authorization cancelled or failed (${resp.error}).`
+            )
+          );
+          return;
+        }
+        if (!resp.access_token) {
+          reject(new Error('Google Drive authorization did not return an access token.'));
+          return;
+        }
+        resolve(resp.access_token);
+      },
+      error_callback: (err) => {
+        reject(
+          new Error(
+            err?.type === 'popup_closed'
+              ? 'Google Drive authorization popup was closed before completing.'
+              : err?.message || 'Google Drive authorization popup could not open.'
+          )
+        );
+      },
+    });
+
+    client.requestAccessToken({
+      prompt: selectAccount ? 'select_account consent' : '',
+    });
+  });
+
+  const resolvedEmail = await resolveDriveEmailFromToken(accessToken);
+  cachedDriveAccessToken = accessToken;
+  cachedDriveOwnerEmail = resolvedEmail ?? cachedDriveOwnerEmail;
+
+  return {
+    accessToken,
+    driveOwnerEmail: cachedDriveOwnerEmail,
+    authStrategy: 'gis_isolated',
+  };
+}
+
+/**
+ * Connects or switches Google Drive OAuth token requesting strictly `drive.file`.
+ * - When `VITE_GOOGLE_OAUTH_CLIENT_ID` is configured, uses Google Identity Services (GIS)
+ *   `initTokenClient` so Drive storage can belong to a separate Google account without
+ *   altering Firebase Auth `currentUser`.
+ * - When unset, falls back to Firebase popup re-consent.
+ */
+export async function connectOrSwitchGoogleDrive(
+  selectAccount = true
+): Promise<DriveConnectResult> {
+  const gisClientId = getGisClientId();
+  if (gisClientId) {
+    return requestIsolatedDriveTokenWithGis(gisClientId, selectAccount);
+  }
+
+  const currentUser = auth.currentUser;
+  const provider = buildGoogleProvider(true, selectAccount);
+  let result;
+  if (
+    currentUser &&
+    !selectAccount &&
+    currentUser.providerData.some((p) => p.providerId === 'google.com')
+  ) {
+    result = await reauthenticateWithPopup(currentUser, provider);
+  } else {
+    result = await signInWithPopup(auth, provider);
+  }
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    throw new Error('Google Drive authorization did not return an access token.');
+  }
+  cachedDriveAccessToken = credential.accessToken;
+  cachedDriveOwnerEmail = result.user.email ?? cachedDriveOwnerEmail;
+  return {
+    accessToken: credential.accessToken,
+    driveOwnerEmail: cachedDriveOwnerEmail,
+    authStrategy: 'firebase_popup',
+  };
+}
+
+/**
+ * Firebase Passwordless Email-Link Sign-In (magic link — explicitly NOT a numeric OTP).
+ */
+export async function sendPasswordlessEmailLink(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  const actionCodeSettings = {
+    url: `${window.location.origin}/auth`,
+    handleCodeInApp: true,
+  };
+  await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
+  // Store only ephemeral email hint in sessionStorage; cleared immediately on completion
+  try {
+    window.sessionStorage.setItem(EMAIL_LINK_PENDING_KEY, cleanEmail);
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+export function isCurrentUrlEmailLink(): boolean {
+  return isSignInWithEmailLink(auth, window.location.href);
+}
+
+export function getPendingEmailLinkHint(): string {
+  try {
+    return window.sessionStorage.getItem(EMAIL_LINK_PENDING_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function completePasswordlessEmailLink(emailInput?: string): Promise<User> {
+  const email = (emailInput ?? getPendingEmailLinkHint()).trim().toLowerCase();
+  if (!email) {
+    throw new Error('Please enter the email address you used to request the sign-in link.');
+  }
+  const result = await signInWithEmailLink(auth, email, window.location.href);
+  try {
+    window.sessionStorage.removeItem(EMAIL_LINK_PENDING_KEY);
+  } catch {
+    // Ignore
+  }
+  await ensureMemberDirectoryRecord(result.user);
+  return result.user;
+}
+
+export async function signOutAll(): Promise<void> {
+  cachedDriveAccessToken = null;
+  cachedDriveOwnerEmail = null;
+  await firebaseSignOut(auth);
+}
+
+/**
+ * Upserts minimal privacy-safe member directory document: { displayName, joinedAt }.
+ * Zero banking data, credentials, emails, or encryption keys are ever stored in Firestore.
+ */
+export async function ensureMemberDirectoryRecord(user: User): Promise<void> {
+  if (!user.emailVerified) return;
+  const path = `members/${user.uid}`;
+  const ref = doc(db, 'members', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const safeName = (user.displayName || user.email?.split('@')[0] || 'z-secure Member')
+        .trim()
+        .slice(0, 80);
+      await setDoc(ref, {
+        displayName: safeName || 'z-secure Member',
+        joinedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    // Do not block sign-in if transient offline, but report structured error for rules diagnosis
+    console.warn('Could not sync minimal member directory record:', error instanceof Error ? error.message : String(error));
+  }
+}
+
+export async function updateMemberDisplayName(uid: string, displayName: string): Promise<void> {
+  const clean = displayName.trim().slice(0, 80);
+  if (!clean) throw new Error('Display name is required.');
+  const path = `members/${uid}`;
+  try {
+    await updateDoc(doc(db, 'members', uid), { displayName: clean });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMemberRecord(uid: string): Promise<void> {
+  const path = `members/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'members', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function checkIsVerifiedAdmin(user: User | null): Promise<boolean> {
+  if (!user || !user.emailVerified) return false;
+  // Check server-provisioned admins/{uid} document first
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', user.uid));
+    if (adminSnap.exists() && adminSnap.data()?.role === 'admin') {
+      return true;
+    }
+  } catch {
+    // Expected when non-admin or document absent
+  }
+  // Fallback bootstrap check matching firestore.rules: verified Google sign-in for designated admin
+  const isGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
+  return isGoogleProvider && user.email?.toLowerCase() === DESIGNATED_ADMIN_EMAIL;
+}
+
+export async function fetchAdminMemberCount(): Promise<number> {
+  const path = 'members';
+  try {
+    const snap = await getCountFromServer(collection(db, path));
+    return snap.data().count;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAdminMembersPage(
+  pageSize = 25,
+  cursor?: QueryDocumentSnapshot<DocumentData> | null
+): Promise<{
+  rows: MemberDirectoryRow[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}> {
+  const path = 'members';
+  try {
+    const constraints = [orderBy('joinedAt', 'desc'), orderBy(documentId()), limit(pageSize + 1)];
+    const q = cursor
+      ? query(collection(db, path), orderBy('joinedAt', 'desc'), orderBy(documentId()), startAfter(cursor), limit(pageSize + 1))
+      : query(collection(db, path), ...constraints);
+    const snapshot = await getDocs(q);
+    const docs = snapshot.docs;
+    const hasMore = docs.length > pageSize;
+    const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+    const rows: MemberDirectoryRow[] = pageDocs.map((d) => {
+      const data = d.data();
+      const rawJoined = data.joinedAt;
+      const joinedDate =
+        rawJoined && typeof rawJoined.toDate === 'function' ? rawJoined.toDate() : null;
+      return {
+        uid: d.id,
+        displayName: typeof data.displayName === 'string' ? data.displayName : 'Member',
+        joinedAt: joinedDate,
+      };
+    });
+    return {
+      rows,
+      lastDoc: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}

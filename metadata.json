@@ -1,0 +1,8 @@
+{
+  "name": "z-secure",
+  "description": "Privacy-first personal banking credential vault with client-side AES-256-GCM encryption and user-owned Google Drive sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

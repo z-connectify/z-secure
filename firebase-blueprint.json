@@ -1,0 +1,56 @@
+{
+  "entities": {
+    "Member": {
+      "title": "Member",
+      "description": "Minimal public-safe member directory record storing only display name and join timestamp.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "Member display name shown in the admin directory.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined z-secure."
+        }
+      },
+      "required": ["displayName", "joinedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-provisioned administrator role record.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Administrator role marker."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 254,
+          "description": "Verified administrator email."
+        },
+        "provisionedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when admin privilege was granted."
+        }
+      },
+      "required": ["role", "email", "provisionedAt"]
+    }
+  },
+  "firestore": {
+    "/members/{uid}": {
+      "schema": { "$ref": "Member" },
+      "description": "Minimal member directory documents keyed by Firebase Auth UID. Contains zero banking credentials, encryption keys, or emails."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Trusted read-only admin role documents provisioned outside client code."
+    }
+  }
+}

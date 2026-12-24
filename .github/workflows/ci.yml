@@ -1,0 +1,26 @@
+name: z-secure CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Firestore Security Rules lint
+        run: npx eslint firestore.rules
+      - name: Web Crypto & Safe Share unit tests
+        run: npx vitest run
+      - name: Production SPA & PWA build
+        run: npm run build
