@@ -222,10 +222,10 @@ export class SyncManager {
   }
 
   private emit(): void {
-    const copy: SyncSnapshot = { ...this.snapshot };
+    const current = this.snapshot;
     for (const listener of this.listeners) {
       try {
-        listener(copy);
+        listener(current);
       } catch {
         // Isolate subscriber errors
       }
@@ -233,7 +233,16 @@ export class SyncManager {
   }
 
   private update(patch: Partial<SyncSnapshot>): void {
-    this.snapshot = { ...this.snapshot, ...patch };
+    const prev = this.snapshot;
+    let changed = false;
+    for (const key of Object.keys(patch) as Array<keyof SyncSnapshot>) {
+      if (!Object.is(prev[key], patch[key])) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
+    this.snapshot = { ...prev, ...patch };
     this.emit();
   }
 
@@ -326,12 +335,14 @@ export class SyncManager {
   }
 
   public getSnapshot(): SyncSnapshot {
-    return { ...this.snapshot };
+    return this.snapshot;
   }
 
-  public subscribe(listener: SyncListener): () => void {
+  public subscribe(listener: SyncListener, options?: { emitCurrent?: boolean }): () => void {
     this.listeners.add(listener);
-    listener(this.getSnapshot());
+    if (options?.emitCurrent !== false) {
+      listener(this.snapshot);
+    }
     return () => {
       this.listeners.delete(listener);
     };
@@ -406,7 +417,9 @@ export class SyncManager {
 
     if (options?.resetRetries) {
       this.clearRetryTimer();
-      this.snapshot = { ...this.snapshot, retryAttempt: 0, nextRetryAtIso: null };
+      if (this.snapshot.retryAttempt !== 0 || this.snapshot.nextRetryAtIso !== null) {
+        this.snapshot = { ...this.snapshot, retryAttempt: 0, nextRetryAtIso: null };
+      }
     }
 
     if (!this.isOnlineFn()) {

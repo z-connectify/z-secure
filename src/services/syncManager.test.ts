@@ -380,4 +380,47 @@ describe('SyncManager state machine, retries, offline queue, and tab coordinatio
     expect(manager.getSnapshot().pendingCount).toBe(2);
     manager.destroy();
   });
+
+  it('maintains referential snapshot stability, suppresses no-op emits, and supports silent subscribe', () => {
+    const manager = new SyncManager({
+      isOnlineFn: () => true,
+      channelFactory: () => null,
+      locksApi: null,
+    });
+
+    const snap1 = manager.getSnapshot();
+    const snap2 = manager.getSnapshot();
+    expect(snap1).toBe(snap2);
+
+    const silentListener = vi.fn();
+    const unsubscribe = manager.subscribe(silentListener, { emitCurrent: false });
+    expect(silentListener).not.toHaveBeenCalled();
+
+    // No-op context update should keep exact reference and emit zero times
+    manager.setContextState({
+      accountKey: 'acct-stable',
+      localVersion: 0,
+      remoteVersion: null,
+      pendingCount: 0,
+      lastSyncedAt: null,
+      indicator: 'synced',
+    });
+    expect(manager.getSnapshot()).toBe(snap1);
+    expect(silentListener).not.toHaveBeenCalled();
+
+    // Real mutation should allocate a new reference and emit exactly once
+    manager.setContextState({ accountKey: 'acct-stable', localVersion: 1 });
+    const snap3 = manager.getSnapshot();
+    expect(snap3).not.toBe(snap1);
+    expect(snap3.localVersion).toBe(1);
+    expect(silentListener).toHaveBeenCalledTimes(1);
+
+    // Identical mutation again must not emit
+    manager.setContextState({ accountKey: 'acct-stable', localVersion: 1 });
+    expect(manager.getSnapshot()).toBe(snap3);
+    expect(silentListener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    manager.destroy();
+  });
 });
