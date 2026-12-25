@@ -126,8 +126,35 @@ export const VaultEncryptedSettingsSchema = z.object({
 
 export type VaultEncryptedSettings = z.infer<typeof VaultEncryptedSettingsSchema>;
 
+export const PasswordRecordSchema = z.object({
+  id: z.string().min(1).max(64),
+  serviceName: z.string().trim().min(1, 'Service or ID name is required').max(100),
+  username: z.string().trim().max(150),
+  password: z.string().max(256),
+  url: SafeHttpsUrlSchema,
+  category: z.enum(['Login', 'Identity', 'Government ID', 'Work', 'Other']).default('Login'),
+  notes: z.string().max(1500),
+  isFavorite: z.boolean().default(false),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export type PasswordRecord = z.infer<typeof PasswordRecordSchema>;
+
+export const SecureNoteRecordSchema = z.object({
+  id: z.string().min(1).max(64),
+  title: z.string().trim().min(1, 'Note title is required').max(100),
+  content: z.string().max(5000),
+  category: z.enum(['General', 'Recovery', 'Financial', 'Personal']).default('General'),
+  isFavorite: z.boolean().default(false),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export type SecureNoteRecord = z.infer<typeof SecureNoteRecordSchema>;
+
 export const RecentAccessEntrySchema = z.object({
-  itemType: z.enum(['account', 'card']),
+  itemType: z.enum(['account', 'card', 'login', 'note']),
   itemId: z.string().min(1).max(64),
   accessedAt: z.string().min(1),
 });
@@ -142,6 +169,8 @@ export const VaultPayloadSchema = z.object({
   settings: VaultEncryptedSettingsSchema,
   accounts: z.array(BankAccountRecordSchema),
   cards: z.array(CardRecordSchema),
+  logins: z.array(PasswordRecordSchema).default([]),
+  notes: z.array(SecureNoteRecordSchema).default([]),
   recentlyAccessed: z.array(RecentAccessEntrySchema).max(10),
 });
 
@@ -279,6 +308,8 @@ export function createEmptyVaultPayload(vaultId: string): VaultPayload {
     settings: { ...DEFAULT_VAULT_SETTINGS },
     accounts: [],
     cards: [],
+    logins: [],
+    notes: [],
     recentlyAccessed: [],
   };
 }

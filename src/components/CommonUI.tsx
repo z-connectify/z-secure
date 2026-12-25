@@ -361,6 +361,26 @@ export const ConfirmModal: React.FC<{
   );
 };
 
+const ToastCountdownBadge: React.FC<{ expiresAtMs: number }> = ({ expiresAtMs }) => {
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000))
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const next = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+      setSecondsLeft((prev) => (prev === next ? prev : next));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [expiresAtMs]);
+
+  return (
+    <span className="ml-1 font-mono font-semibold tabular-nums text-emerald-400">
+      {secondsLeft}s
+    </span>
+  );
+};
+
 export const ToastStack: React.FC<{
   toasts: ToastNotice[];
   onDismiss: (id: string) => void;
@@ -374,17 +394,22 @@ export const ToastStack: React.FC<{
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm backdrop-blur-md ${
+          className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-sm backdrop-blur-md shadow-xl ${
             t.tone === 'danger'
-              ? 'border-red-500/30 bg-red-950/90 text-red-100'
+              ? 'border-red-500/30 bg-red-950/92 text-red-100'
               : t.tone === 'warning'
-                ? 'border-amber-500/30 bg-amber-950/90 text-amber-100'
+                ? 'border-amber-500/30 bg-amber-950/92 text-amber-100'
                 : t.tone === 'success'
-                  ? 'border-emerald-500/30 bg-emerald-950/90 text-emerald-100'
-                  : 'border-slate-200 dark:border-white/15 bg-white/95 dark:bg-[#10141D]/95 text-slate-900 dark:text-slate-100'
+                  ? 'border-emerald-500/30 bg-emerald-950/92 text-emerald-100'
+                  : 'border-slate-200 dark:border-white/12 bg-white/95 dark:bg-[#111827]/95 text-slate-900 dark:text-slate-100'
           }`}
         >
-          <p className="leading-snug">{t.message}</p>
+          <p className="leading-snug text-xs sm:text-sm">
+            {t.message}
+            {typeof t.countdownExpiresAtMs === 'number' && (
+              <ToastCountdownBadge expiresAtMs={t.countdownExpiresAtMs} />
+            )}
+          </p>
           <button
             type="button"
             onClick={() => onDismiss(t.id)}

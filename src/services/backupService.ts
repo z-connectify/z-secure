@@ -162,8 +162,16 @@ export interface VaultMergeSummary {
   addedCards: number;
   updatedCardsFromIncoming: number;
   keptLocalCards: number;
+  addedLogins?: number;
+  updatedLoginsFromIncoming?: number;
+  keptLocalLogins?: number;
+  addedNotes?: number;
+  updatedNotesFromIncoming?: number;
+  keptLocalNotes?: number;
   totalAccounts: number;
   totalCards: number;
+  totalLogins?: number;
+  totalNotes?: number;
 }
 
 function mergeRecordCollection<T extends { id: string; updatedAt: string }>(
@@ -219,6 +227,8 @@ export function mergeVaultPayloads(
 ): { merged: VaultPayload; summary: VaultMergeSummary } {
   const accResult = mergeRecordCollection(local.accounts, incoming.accounts);
   const cardResult = mergeRecordCollection(local.cards, incoming.cards);
+  const loginResult = mergeRecordCollection(local.logins ?? [], incoming.logins ?? []);
+  const noteResult = mergeRecordCollection(local.notes ?? [], incoming.notes ?? []);
 
   const recentMap = new Map<string, VaultPayload['recentlyAccessed'][number]>();
   for (const entry of [...local.recentlyAccessed, ...incoming.recentlyAccessed]) {
@@ -237,6 +247,8 @@ export function mergeVaultPayloads(
     updatedAt: new Date().toISOString(),
     accounts: accResult.merged,
     cards: cardResult.merged,
+    logins: loginResult.merged,
+    notes: noteResult.merged,
     recentlyAccessed,
   });
 
@@ -249,8 +261,16 @@ export function mergeVaultPayloads(
       addedCards: cardResult.addedFromIncoming,
       updatedCardsFromIncoming: cardResult.updatedFromIncoming,
       keptLocalCards: cardResult.keptLocal,
+      addedLogins: loginResult.addedFromIncoming,
+      updatedLoginsFromIncoming: loginResult.updatedFromIncoming,
+      keptLocalLogins: loginResult.keptLocal,
+      addedNotes: noteResult.addedFromIncoming,
+      updatedNotesFromIncoming: noteResult.updatedFromIncoming,
+      keptLocalNotes: noteResult.keptLocal,
       totalAccounts: merged.accounts.length,
       totalCards: merged.cards.length,
+      totalLogins: merged.logins.length,
+      totalNotes: merged.notes.length,
     },
   };
 }

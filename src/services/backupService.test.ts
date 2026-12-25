@@ -187,6 +187,44 @@ describe('z-secure Backup, Merge, URL Safety, Reminders & Bank Directory (AT-PRO
       makeCard({ id: 'card-local', nickname: 'Local Card', updatedAt: '2026-06-02T10:00:00.000Z' }),
     ];
 
+    local.logins = [
+      {
+        id: 'login-local',
+        serviceName: 'GitHub',
+        url: 'https://github.com',
+        username: 'aarav',
+        password: 'OldPassword#1',
+        category: 'Work',
+        notes: '',
+        isFavorite: false,
+        createdAt: '2026-06-01T10:00:00.000Z',
+        updatedAt: '2026-06-05T10:00:00.000Z',
+      },
+      {
+        id: 'login-shared',
+        serviceName: 'Gmail',
+        url: 'https://mail.google.com',
+        username: 'aarav@example.com',
+        password: 'OldMailPassword#1',
+        category: 'Login',
+        notes: '',
+        isFavorite: false,
+        createdAt: '2026-06-01T10:00:00.000Z',
+        updatedAt: '2026-06-01T10:00:00.000Z',
+      },
+    ];
+    local.notes = [
+      {
+        id: 'note-local',
+        title: 'Local Tax Note',
+        content: 'PAN reference',
+        category: 'Financial',
+        isFavorite: false,
+        createdAt: '2026-06-01T10:00:00.000Z',
+        updatedAt: '2026-06-02T10:00:00.000Z',
+      },
+    ];
+
     const incoming = createEmptyVaultPayload(crypto.randomUUID());
     incoming.accounts = [
       makeAccount({ id: 'shared-local-newer', nickname: 'Remote Older', updatedAt: '2026-06-03T10:00:00.000Z' }),
@@ -203,6 +241,43 @@ describe('z-secure Backup, Merge, URL Safety, Reminders & Bank Directory (AT-PRO
         updatedAt: '2026-06-04T10:00:00.000Z',
       }),
     ];
+    incoming.logins = [
+      {
+        id: 'login-shared',
+        serviceName: 'Gmail',
+        url: 'https://mail.google.com',
+        username: 'aarav@example.com',
+        password: 'NewMailPassword#2',
+        category: 'Login',
+        notes: '',
+        isFavorite: false,
+        createdAt: '2026-06-01T10:00:00.000Z',
+        updatedAt: '2026-06-07T10:00:00.000Z',
+      },
+      {
+        id: 'login-remote',
+        serviceName: 'AWS',
+        url: 'https://aws.amazon.com',
+        username: 'aarav-admin',
+        password: 'AwsPassword#3',
+        category: 'Work',
+        notes: '',
+        isFavorite: false,
+        createdAt: '2026-06-04T10:00:00.000Z',
+        updatedAt: '2026-06-04T10:00:00.000Z',
+      },
+    ];
+    incoming.notes = [
+      {
+        id: 'note-remote',
+        title: 'Remote Locker Code',
+        content: 'Locker #14',
+        category: 'Personal',
+        isFavorite: false,
+        createdAt: '2026-06-04T10:00:00.000Z',
+        updatedAt: '2026-06-04T10:00:00.000Z',
+      },
+    ];
 
     const { merged, summary } = mergeVaultPayloads(local, incoming);
     expect(summary).toEqual({
@@ -212,8 +287,16 @@ describe('z-secure Backup, Merge, URL Safety, Reminders & Bank Directory (AT-PRO
       addedCards: 1,
       updatedCardsFromIncoming: 0,
       keptLocalCards: 1,
+      addedLogins: 1,
+      updatedLoginsFromIncoming: 1,
+      keptLocalLogins: 1,
+      addedNotes: 1,
+      updatedNotesFromIncoming: 0,
+      keptLocalNotes: 1,
       totalAccounts: 4,
       totalCards: 2,
+      totalLogins: 3,
+      totalNotes: 2,
     });
 
     const byId = new Map(merged.accounts.map((a) => [a.id, a]));
@@ -221,6 +304,12 @@ describe('z-secure Backup, Merge, URL Safety, Reminders & Bank Directory (AT-PRO
     expect(byId.get('shared-remote-newer')?.nickname).toBe('Remote Newer');
     expect(byId.get('local-only')?.nickname).toBe('Local Only');
     expect(byId.get('remote-only')?.nickname).toBe('Remote Only');
+
+    const loginsById = new Map(merged.logins.map((l) => [l.id, l]));
+    expect(loginsById.get('login-local')?.password).toBe('OldPassword#1');
+    expect(loginsById.get('login-shared')?.password).toBe('NewMailPassword#2');
+    expect(loginsById.get('login-remote')?.serviceName).toBe('AWS');
+    expect(merged.notes.map((n) => n.id).sort()).toEqual(['note-local', 'note-remote']);
 
     // Schema re-validation must still wipe opt-out CVV/ATM PIN on merged incoming cards
     const remoteCard = merged.cards.find((c) => c.id === 'card-remote');

@@ -89,6 +89,7 @@ export interface ToastNotice {
   id: string;
   message: string;
   tone: 'info' | 'success' | 'warning' | 'danger';
+  countdownExpiresAtMs?: number;
 }
 
 interface VaultContextValue {
@@ -136,7 +137,7 @@ interface VaultContextValue {
   unlockWithRecovery: (recoverySecret: string, newSecret: string, newAuthMode: VaultAuthMode) => Promise<void>;
   lockVault: () => void;
   commitVaultUpdate: (updater: (current: VaultPayload) => VaultPayload) => Promise<void>;
-  recordItemAccess: (itemType: 'account' | 'card', itemId: string) => void;
+  recordItemAccess: (itemType: 'account' | 'card' | 'login' | 'note', itemId: string) => void;
   changeCredential: (params: {
     currentSecret: string;
     newSecret: string;
@@ -297,10 +298,20 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const clearSec = clipboardClearSecondsRef.current;
       const result = await clipboardControllerRef.current.copyAndScheduleClear(value, clearSec);
       if (result.scheduled) {
-        notify(
-          `${label} copied. Best-effort clipboard clear in ${result.clearSeconds}s (OS clipboard history may still retain copies).`,
-          'info'
-        );
+        const id = crypto.randomUUID();
+        const expiresAtMs = Date.now() + result.clearSeconds * 1000;
+        setToasts((prev) => [
+          ...prev.filter((t) => !t.countdownExpiresAtMs).slice(-2),
+          {
+            id,
+            message: `${label} copied · Clipboard auto-clears in`,
+            tone: 'info',
+            countdownExpiresAtMs: expiresAtMs,
+          },
+        ]);
+        window.setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, result.clearSeconds * 1000 + 250);
       } else {
         notify(`${label} copied to clipboard.`, 'info');
       }
@@ -1195,7 +1206,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const recordItemAccess = useCallback(
-    (itemType: 'account' | 'card', itemId: string) => {
+    (itemType: 'account' | 'card' | 'login' | 'note', itemId: string) => {
       setVaultPayload((prev) => {
         if (!prev) return prev;
         const filtered = prev.recentlyAccessed.filter(
