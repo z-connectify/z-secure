@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   HardDrive,
   Lock,
+  LogOut,
   Mail,
   ShieldCheck,
   Sparkles,
@@ -20,11 +22,27 @@ interface AuthCenterpieceProps {
   onClose?: () => void;
 }
 
+const DRIVE_DENIED_WARNING =
+  '⚠️ Google Drive Permission Required: You unchecked the Google Drive access box. You cannot proceed without checking ✔️ Google Drive permission. Please try again and tick the checkbox.';
+
+const EMAIL_VERIFIED_DRIVE_PROMPT =
+  'Email verified! Now connect your Google Drive and check the ✔️ Drive permission box to seal your vault.';
+
 export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
   mode = 'page',
   onClose,
 }) => {
-  const { user, hasVault, signInGoogle, requestEmailLink, finishEmailLink } = useVault();
+  const {
+    user,
+    hasVault,
+    drivePermissionDenied,
+    pendingEmailDriveLink,
+    signInGoogle,
+    linkDriveForEmailUser,
+    requestEmailLink,
+    finishEmailLink,
+    signOut,
+  } = useVault();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -37,40 +55,137 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
   const [needsEmailConfirm] = useState(
     () => mode === 'page' && isCurrentUrlEmailLink() && !getPendingEmailLinkHint()
   );
-  const [busyMode, setBusyMode] = useState<'google' | 'gmail' | 'link' | null>(null);
+  const [busyMode, setBusyMode] = useState<'google' | 'gmail' | 'link' | 'drive' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [driveDeniedWarning, setDriveDeniedWarning] = useState(false);
+  const [driveConflict, setDriveConflict] = useState(false);
+  const [emailVerifiedNotice, setEmailVerifiedNotice] = useState(false);
+  const [popupBlockedNotice, setPopupBlockedNotice] = useState(false);
 
   const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const autoEmailLinkStartedRef = useRef(false);
   const validation = useMemo(() => validateGoogleEmail(email), [email]);
   const busy = busyMode !== null;
 
+  const isHeldByDriveGate = Boolean(
+    user && (drivePermissionDenied || pendingEmailDriveLink || driveDeniedWarning)
+  );
+
   useEffect(() => {
-    if (user) {
+    if (
+      user &&
+      !drivePermissionDenied &&
+      !pendingEmailDriveLink &&
+      !driveDeniedWarning &&
+      !isCompletingLink
+    ) {
       onClose?.();
       navigate(hasVault ? '/unlock' : '/onboarding', { replace: true });
     }
-  }, [hasVault, navigate, onClose, user]);
+  }, [
+    driveDeniedWarning,
+    drivePermissionDenied,
+    hasVault,
+    isCompletingLink,
+    navigate,
+    onClose,
+    pendingEmailDriveLink,
+    user,
+  ]);
+
+  const runEmailUserDriveLink = async (selectAccount = true) => {
+    setBusyMode('drive');
+    setError(null);
+    setDriveConflict(false);
+    setPopupBlockedNotice(false);
+    try {
+      const res = await linkDriveForEmailUser({
+        selectAccount,
+        loginHint: user?.email ?? undefined,
+      });
+      if (res.granted) {
+        setDriveDeniedWarning(false);
+        setEmailVerifiedNotice(false);
+        setDriveConflict(false);
+        setPopupBlockedNotice(false);
+      } else if (res.conflict) {
+        setDriveConflict(true);
+        setDriveDeniedWarning(false);
+      } else if (res.popupBlocked) {
+        setPopupBlockedNotice(true);
+        setDriveDeniedWarning(false);
+      } else if (res.cancelled) {
+        setError(
+          'Google Drive authorization was closed before finishing. Click the button below and tick the ✔️ Drive permission box.'
+        );
+      } else {
+        setDriveDeniedWarning(true);
+      }
+    } catch (err) {
+      setError(mapPopupError(err));
+    } finally {
+      setBusyMode(null);
+    }
+  };
 
   // Complete Firebase passwordless email-link callback on load (page mode)
   useEffect(() => {
     if (mode !== 'page' || !isCurrentUrlEmailLink()) return;
+    if (autoEmailLinkStartedRef.current) return;
     const saved = getPendingEmailLinkHint();
     if (!saved) return;
 
+    autoEmailLinkStartedRef.current = true;
     let cancelled = false;
-    finishEmailLink(saved).catch((err) => {
-      if (cancelled) return;
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'This sign-in link has expired or is invalid. Please request a new link.'
-      );
-      setIsCompletingLink(false);
-    });
+    void (async () => {
+      try {
+        const verifiedUser = await finishEmailLink(saved);
+        if (cancelled) return;
+        setEmailVerifiedNotice(true);
+        setDriveDeniedWarning(false);
+        setDriveConflict(false);
+        setIsCompletingLink(false);
+
+        // Immediately trigger Google Drive authorization with prompt: 'consent'
+        setBusyMode('drive');
+        try {
+          const linkRes = await linkDriveForEmailUser({
+            selectAccount: true,
+            loginHint: verifiedUser.email ?? undefined,
+          });
+          if (cancelled) return;
+          if (linkRes.granted) {
+            setEmailVerifiedNotice(false);
+            setDriveDeniedWarning(false);
+          } else if (linkRes.conflict) {
+            setDriveConflict(true);
+          } else if (linkRes.popupBlocked) {
+            setPopupBlockedNotice(true);
+          } else if (!linkRes.cancelled) {
+            setDriveDeniedWarning(true);
+          }
+        } catch {
+          if (!cancelled) {
+            setPopupBlockedNotice(true);
+          }
+        } finally {
+          if (!cancelled) setBusyMode(null);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'This sign-in link has expired or is invalid. Please request a new link.'
+        );
+        setIsCompletingLink(false);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
-  }, [finishEmailLink, mode]);
+  }, [finishEmailLink, linkDriveForEmailUser, mode]);
 
   const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawNext = e.target.value;
@@ -107,13 +222,38 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
     return msg || 'Google Sign-In failed. Please try again.';
   };
 
-  const handlePrimaryGoogleSignIn = async () => {
+  const handlePrimaryGoogleSignIn = async (forceConsent = false) => {
     setBusyMode('google');
     setError(null);
+    setDriveConflict(false);
     try {
-      await signInGoogle({ selectAccount: true });
+      const granted = await signInGoogle({
+        selectAccount: true,
+        forceConsent: forceConsent || driveDeniedWarning || drivePermissionDenied,
+      });
+      if (!granted) {
+        setDriveDeniedWarning(true);
+      } else {
+        setDriveDeniedWarning(false);
+        setEmailVerifiedNotice(false);
+        setPopupBlockedNotice(false);
+      }
     } catch (err) {
       setError(mapPopupError(err));
+    } finally {
+      setBusyMode(null);
+    }
+  };
+
+  const handleSignOutFromGate = async () => {
+    setBusyMode('drive');
+    setError(null);
+    setDriveDeniedWarning(false);
+    setDriveConflict(false);
+    setEmailVerifiedNotice(false);
+    setPopupBlockedNotice(false);
+    try {
+      await signOut();
     } finally {
       setBusyMode(null);
     }
@@ -132,7 +272,25 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
       }
       setBusyMode('link');
       try {
-        await finishEmailLink(clean);
+        const verifiedUser = await finishEmailLink(clean);
+        setEmailVerifiedNotice(true);
+        setDriveDeniedWarning(false);
+        setDriveConflict(false);
+        setBusyMode('drive');
+        const linkRes = await linkDriveForEmailUser({
+          selectAccount: true,
+          loginHint: verifiedUser.email ?? clean,
+        });
+        if (linkRes.granted) {
+          setEmailVerifiedNotice(false);
+          setDriveDeniedWarning(false);
+        } else if (linkRes.conflict) {
+          setDriveConflict(true);
+        } else if (linkRes.popupBlocked) {
+          setPopupBlockedNotice(true);
+        } else if (!linkRes.cancelled) {
+          setDriveDeniedWarning(true);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not complete email link sign-in.');
       } finally {
@@ -152,10 +310,17 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
 
     setBusyMode('gmail');
     try {
-      await signInGoogle({
+      const granted = await signInGoogle({
         selectAccount: true,
         loginHint: validation.normalized,
+        forceConsent: driveDeniedWarning || drivePermissionDenied,
       });
+      if (!granted) {
+        setDriveDeniedWarning(true);
+      } else {
+        setDriveDeniedWarning(false);
+        setEmailVerifiedNotice(false);
+      }
     } catch (err) {
       setError(mapPopupError(err));
     } finally {
@@ -247,13 +412,30 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
           </div>
 
           <h2 className="mt-6 font-display text-2xl sm:text-[26px] font-bold tracking-[-0.03em] text-metallic">
-            {needsEmailConfirm ? 'Confirm your email address' : 'Access your encrypted vault'}
+            {isHeldByDriveGate
+              ? 'Connect Google Drive to continue'
+              : needsEmailConfirm
+                ? 'Confirm your email address'
+                : 'Access your encrypted vault'}
           </h2>
           <p className="mt-2 text-sm text-slate-400 leading-relaxed">
-            {needsEmailConfirm
-              ? 'You opened your sign-in link in a different browser. Enter your email to finish signing in.'
-              : 'Pick any Google or Gmail account to sign in and connect its personal Google Drive vault.'}
+            {isHeldByDriveGate
+              ? 'z-secure has no external database. Verified Google Drive file permission is required before Vault Setup or Dashboard access.'
+              : needsEmailConfirm
+                ? 'You opened your sign-in link in a different browser. Enter your email to finish signing in.'
+                : 'Pick any Google or Gmail account to sign in and connect its personal Google Drive vault.'}
           </p>
+
+          {driveDeniedWarning && (
+            <div
+              role="alert"
+              aria-live="assertive"
+              className="mt-5 rounded-xl border border-amber-400/45 bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-amber-100 flex items-start gap-2.5"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
+              <span>{DRIVE_DENIED_WARNING}</span>
+            </div>
+          )}
 
           {error && (
             <div
@@ -271,6 +453,99 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                 Verifying your passwordless sign-in link...
               </p>
             </div>
+          ) : isHeldByDriveGate ? (
+            <div className="mt-5 space-y-4">
+              {(emailVerifiedNotice || pendingEmailDriveLink) && !driveDeniedWarning && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs leading-relaxed text-emerald-100 flex items-start gap-2.5"
+                >
+                  <CheckCircle2
+                    className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span>{EMAIL_VERIFIED_DRIVE_PROMPT}</span>
+                </div>
+              )}
+
+              {popupBlockedNotice && (
+                <p className="text-[11px] leading-relaxed text-slate-300">
+                  Your browser blocked the automatic consent popup. Click the button below to open
+                  Google Drive permission directly.
+                </p>
+              )}
+
+              {driveConflict && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-100 space-y-2.5"
+                >
+                  <p>
+                    That Google Drive account is already linked to another z-secure login. You can
+                    switch directly to that Google account or pick a different matching Google
+                    account.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handlePrimaryGoogleSignIn(true)}
+                      className="flex-1 py-2 px-3 rounded-lg bg-white text-[#050508] text-xs font-semibold hover:bg-slate-100 transition-colors disabled:opacity-50"
+                    >
+                      Switch to Google Account
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void runEmailUserDriveLink(true)}
+                      className="flex-1 py-2 px-3 rounded-lg border border-white/20 text-white text-xs font-medium hover:bg-white/10 transition-colors disabled:opacity-50"
+                    >
+                      Choose Matching Account
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {user?.email && (
+                <p className="text-[11px] font-mono text-slate-400 truncate">
+                  Signed in as <span className="text-slate-200">{user.email}</span>
+                </p>
+              )}
+
+              {!driveConflict && (
+                <motion.button
+                  type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.99 }}
+                  disabled={busy}
+                  onClick={() =>
+                    pendingEmailDriveLink
+                      ? void runEmailUserDriveLink(true)
+                      : void handlePrimaryGoogleSignIn(true)
+                  }
+                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-cyan-500 hover:from-emerald-300 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
+                >
+                  <span>
+                    {busy
+                      ? 'Opening Google consent...'
+                      : 'Grant Google Drive Access'}
+                  </span>
+                  {!busy && <ArrowRight className="w-4 h-4" />}
+                </motion.button>
+              )}
+
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleSignOutFromGate()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors disabled:opacity-50"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out / Use Different Account
+                </button>
+              </div>
+            </div>
           ) : linkSent ? (
             <div className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
               <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
@@ -279,8 +554,8 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               </div>
               <p className="mt-2 text-xs leading-relaxed text-slate-300">
                 Check <span className="font-mono text-white">{validation.normalized || email}</span>{' '}
-                and click the one-time sign-in link to continue. You can connect Google Drive inside
-                your vault afterward.
+                and click the one-time sign-in link. Right after email verification, you&apos;ll be
+                prompted to check the ✔️ Google Drive permission box to seal your vault.
               </p>
               <button
                 type="button"

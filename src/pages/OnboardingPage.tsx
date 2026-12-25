@@ -225,29 +225,30 @@ export const OnboardingPage: React.FC = () => {
                   <GoogleSignInButton
                     onClick={() => void handleConnectDrive()}
                     disabled={busy}
-                    label="Connect Google Drive"
+                    label={busy ? 'Opening Google consent...' : 'Connect Google Drive'}
                     className="w-full"
                   />
                 ) : (
-                  <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-medium">
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Google Drive ready ({driveOwnerEmail})</span>
-                  </div>
+                  <>
+                    <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 font-medium">
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span className="truncate">Google Drive ready ({driveOwnerEmail})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="w-full py-2.5 px-4 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition-colors"
+                    >
+                      Continue to Master Key Setup
+                    </button>
+                  </>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="w-full py-2.5 px-4 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition-colors"
-                >
-                  {hasDriveToken ? 'Continue to Master Key Setup' : 'Continue Local-Only for Now'}
-                </button>
               </div>
 
               {!hasDriveToken && (
                 <p className="text-[11px] sm:text-xs leading-snug text-amber-700 dark:text-amber-400">
-                  Without Google Drive connected, your encrypted vault lives only in browser storage
-                  and could be lost if browser data is cleared.
+                  Google Drive permission is required to continue. Please connect your Drive and
+                  check the <strong>✔️ Google Drive permission</strong> box on the consent screen.
                 </p>
               )}
             </div>

@@ -14,7 +14,7 @@ export const DrivePermissionGate: React.FC = () => {
       const granted = await grantDrivePermission();
       if (!granted) {
         setError(
-          'Google Drive access is still unchecked. Please click "Grant Google Drive Access" again and check the Google Drive permission box on the consent screen.'
+          '⚠️ Google Drive Permission Required: You unchecked the Google Drive access box. You cannot proceed without checking ✔️ Google Drive permission. Please try again and tick the checkbox.'
         );
       }
     } catch (err) {
@@ -29,28 +29,28 @@ export const DrivePermissionGate: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100 flex items-center justify-center px-4 py-10">
+    <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100 flex items-center justify-center p-3 sm:p-6">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="drive-gate-title"
-        className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-8 shadow-[0_24px_64px_rgba(15,23,42,0.12)] dark:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
+        className="w-full max-w-[380px] sm:max-w-[440px] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-5 sm:p-7 shadow-[0_24px_64px_rgba(15,23,42,0.12)] dark:shadow-[0_28px_72px_rgba(0,0,0,0.65)]"
       >
-        <div className="w-12 h-12 rounded-2xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400">
-          <CloudOff className="w-6 h-6" aria-hidden="true" />
+        <div className="w-11 h-11 rounded-2xl bg-amber-500/12 border border-amber-500/25 flex items-center justify-center text-amber-600 dark:text-amber-400">
+          <CloudOff className="w-5 h-5" aria-hidden="true" />
         </div>
 
         <h1
           id="drive-gate-title"
-          className="mt-5 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white"
+          className="mt-4 font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white"
         >
           Google Drive Permission Required
         </h1>
 
-        <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-          You didn&apos;t check the Google Drive access box on the previous screen. Since z-secure
-          is a zero-knowledge vault with no external database, we need access to create your
-          encrypted vault file in your Drive.
+        <p className="mt-2.5 text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          You unchecked the Google Drive access box. You cannot proceed without checking{' '}
+          <strong>✔️ Google Drive permission</strong>. Please try again and tick the checkbox so
+          z-secure can create your encrypted vault file in your Drive.
         </p>
 
         <div className="mt-5 flex items-start gap-2.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400 border-t border-slate-200/80 dark:border-white/[0.08] pt-4">

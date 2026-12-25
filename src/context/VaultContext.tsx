@@ -10,11 +10,13 @@ import {
   getInMemoryDriveOwnerEmail,
   getInMemoryDriveToken,
   hasSeparateGisClientId,
+  linkGoogleDriveForCurrentUser,
   sendPasswordlessEmailLink,
   signInWithGoogle,
   signOutAll,
   subscribeToAuth,
   SyncVersionConflictError,
+  type EmailDriveLinkResult,
 } from '../services/firebaseClient';
 import {
   isRetryableSyncError,
@@ -93,6 +95,7 @@ interface VaultContextValue {
   driveOwnerEmail: string | null;
   hasDriveToken: boolean;
   drivePermissionDenied: boolean;
+  pendingEmailDriveLink: boolean;
   hasSeparateGisDriveAuth: boolean;
   diagnostics: SyncDiagnostics;
   driveBackups: DriveBackupSnapshot[];
@@ -102,11 +105,15 @@ interface VaultContextValue {
   dismissToast: (id: string) => void;
   copySensitiveWithAutoClear: (label: string, value: string) => Promise<void>;
   signInGoogle: (
-    options?: boolean | { selectAccount?: boolean; loginHint?: string }
-  ) => Promise<void>;
+    options?: boolean | { selectAccount?: boolean; loginHint?: string; forceConsent?: boolean }
+  ) => Promise<boolean>;
   grantDrivePermission: () => Promise<boolean>;
+  linkDriveForEmailUser: (options?: {
+    selectAccount?: boolean;
+    loginHint?: string;
+  }) => Promise<EmailDriveLinkResult>;
   requestEmailLink: (email: string) => Promise<void>;
-  finishEmailLink: (email?: string) => Promise<void>;
+  finishEmailLink: (email?: string) => Promise<User>;
   signOut: () => Promise<void>;
   connectDrive: (selectAccount?: boolean) => Promise<boolean>;
   disconnectDrive: () => Promise<void>;
@@ -170,6 +177,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [driveOwnerEmail, setDriveOwnerEmail] = useState<string | null>(null);
   const [hasDriveToken, setHasDriveToken] = useState(false);
   const [drivePermissionDenied, setDrivePermissionDenied] = useState(false);
+  const [pendingEmailDriveLink, setPendingEmailDriveLink] = useState(false);
   const [diagnostics, setDiagnostics] = useState<SyncDiagnostics>(INITIAL_DIAGNOSTICS);
   const [driveBackups, setDriveBackups] = useState<DriveBackupSnapshot[]>([]);
   const [conflictRemoteEnvelope, setConflictRemoteEnvelope] =
@@ -785,39 +793,73 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [lockVault, notify, vaultPayload]);
 
   const signInGoogle = useCallback(
-    async (options?: boolean | { selectAccount?: boolean; loginHint?: string }) => {
+    async (
+      options?: boolean | { selectAccount?: boolean; loginHint?: string; forceConsent?: boolean }
+    ): Promise<boolean> => {
       const normalized =
         typeof options === 'boolean'
-          ? { selectAccount: options, loginHint: undefined }
+          ? { selectAccount: options, loginHint: undefined, forceConsent: false }
           : {
               selectAccount: options?.selectAccount ?? true,
               loginHint: options?.loginHint,
+              forceConsent: options?.forceConsent ?? false,
             };
       const res = await signInWithGoogle({
         requestDriveScope: true,
         selectAccount: normalized.selectAccount,
         loginHint: normalized.loginHint,
+        forceConsent: normalized.forceConsent,
       });
       if (!res.drivePermissionGranted) {
         setHasDriveToken(false);
         setDrivePermissionDenied(true);
-      } else {
-        setDrivePermissionDenied(false);
-        setHasDriveToken(true);
-        if (res.driveOwnerEmail) {
-          setDriveOwnerEmail(res.driveOwnerEmail);
-        }
+        setPendingEmailDriveLink(false);
+        return false;
       }
+      setDrivePermissionDenied(false);
+      setPendingEmailDriveLink(false);
+      setHasDriveToken(true);
+      if (res.driveOwnerEmail) {
+        setDriveOwnerEmail(res.driveOwnerEmail);
+      }
+      await hydrateForUser(res.user);
+      return true;
     },
-    []
+    [hydrateForUser]
   );
 
   const grantDrivePermission = useCallback(async (): Promise<boolean> => {
+    const activeUser = currentUserRef.current;
+    if (
+      activeUser &&
+      !activeUser.providerData.some((p) => p.providerId === 'google.com')
+    ) {
+      const linkRes = await linkGoogleDriveForCurrentUser({
+        selectAccount: true,
+        loginHint: activeUser.email ?? undefined,
+      });
+      if (!linkRes.granted || !linkRes.user) {
+        setHasDriveToken(false);
+        setDrivePermissionDenied(true);
+        setPendingEmailDriveLink(true);
+        return false;
+      }
+      setDrivePermissionDenied(false);
+      setPendingEmailDriveLink(false);
+      setHasDriveToken(true);
+      if (linkRes.driveOwnerEmail) {
+        setDriveOwnerEmail(linkRes.driveOwnerEmail);
+      }
+      await hydrateForUser(linkRes.user);
+      notify('Google Drive permission granted.', 'success');
+      return true;
+    }
+
     const res = await signInWithGoogle({
       requestDriveScope: true,
       forceConsent: true,
       selectAccount: false,
-      loginHint: user?.email ?? undefined,
+      loginHint: activeUser?.email ?? undefined,
     });
     if (!res.drivePermissionGranted) {
       setHasDriveToken(false);
@@ -825,6 +867,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return false;
     }
     setDrivePermissionDenied(false);
+    setPendingEmailDriveLink(false);
     setHasDriveToken(true);
     if (res.driveOwnerEmail) {
       setDriveOwnerEmail(res.driveOwnerEmail);
@@ -832,18 +875,51 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await hydrateForUser(res.user);
     notify('Google Drive permission granted.', 'success');
     return true;
-  }, [hydrateForUser, notify, user?.email]);
+  }, [hydrateForUser, notify]);
+
+  const linkDriveForEmailUser = useCallback(
+    async (options?: { selectAccount?: boolean; loginHint?: string }): Promise<EmailDriveLinkResult> => {
+      const res = await linkGoogleDriveForCurrentUser(options);
+      if (!res.granted || !res.user) {
+        setHasDriveToken(false);
+        setDrivePermissionDenied(true);
+        setPendingEmailDriveLink(true);
+        return res;
+      }
+      setDrivePermissionDenied(false);
+      setPendingEmailDriveLink(false);
+      setHasDriveToken(true);
+      if (res.driveOwnerEmail) {
+        setDriveOwnerEmail(res.driveOwnerEmail);
+      }
+      await hydrateForUser(res.user);
+      notify('Google Drive connected and verified.', 'success');
+      return res;
+    },
+    [hydrateForUser, notify]
+  );
 
   const requestEmailLink = useCallback(async (email: string) => {
     await sendPasswordlessEmailLink(email);
   }, []);
 
-  const finishEmailLink = useCallback(async (email?: string) => {
-    await completePasswordlessEmailLink(email);
+  const finishEmailLink = useCallback(async (email?: string): Promise<User> => {
+    // Engage the Drive lock BEFORE Firebase emits onAuthStateChanged so AuthCenterpiece never redirects early.
+    setHasDriveToken(false);
+    setDrivePermissionDenied(true);
+    setPendingEmailDriveLink(true);
+    try {
+      return await completePasswordlessEmailLink(email);
+    } catch (err) {
+      setDrivePermissionDenied(false);
+      setPendingEmailDriveLink(false);
+      throw err;
+    }
   }, []);
 
   const signOut = useCallback(async () => {
     setDrivePermissionDenied(false);
+    setPendingEmailDriveLink(false);
     lockVault();
     await signOutAll();
   }, [lockVault]);
@@ -853,6 +929,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!user) return false;
       const res = await connectOrSwitchGoogleDrive(selectAccount);
       setDrivePermissionDenied(false);
+      setPendingEmailDriveLink(false);
       setHasDriveToken(true);
       if (res.driveOwnerEmail) {
         setDriveOwnerEmail(res.driveOwnerEmail);
@@ -1390,6 +1467,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         driveOwnerEmail,
         hasDriveToken,
         drivePermissionDenied,
+        pendingEmailDriveLink,
         hasSeparateGisDriveAuth: hasSeparateGisClientId(),
         diagnostics,
         driveBackups,
@@ -1400,6 +1478,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         copySensitiveWithAutoClear,
         signInGoogle,
         grantDrivePermission,
+        linkDriveForEmailUser,
         requestEmailLink,
         finishEmailLink,
         signOut,

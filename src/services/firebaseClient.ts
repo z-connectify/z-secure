@@ -6,6 +6,7 @@ import {
   sendSignInLinkToEmail,
   isSignInWithEmailLink,
   signInWithEmailLink,
+  linkWithPopup,
   reauthenticateWithPopup,
   signOut as firebaseSignOut,
   onAuthStateChanged,
@@ -166,7 +167,9 @@ function buildGoogleProvider(
     provider.addScope(getEnforcedDriveScope());
   }
   const customParams: Record<string, string> = {};
-  if (forceConsent) {
+  if (forceConsent && selectAccount) {
+    customParams.prompt = 'select_account consent';
+  } else if (forceConsent) {
     customParams.prompt = 'consent';
   } else if (selectAccount) {
     customParams.prompt = 'select_account';
@@ -182,9 +185,10 @@ function buildGoogleProvider(
 }
 
 /**
- * Verifies an OAuth access token actually carries the `drive.file` scope using BOTH:
+ * Verifies an OAuth access token actually carries the `drive.file` scope using ALL THREE checks:
  * 1. POST https://oauth2.googleapis.com/tokeninfo (token in form body, never URL query string)
- * 2. GET https://www.googleapis.com/drive/v3/about (Bearer header)
+ * 2. GET https://www.googleapis.com/drive/v3/about?fields=user(emailAddress) (Bearer header)
+ * 3. GET https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id) (Bearer header)
  */
 export async function verifyDriveScopeGrant(accessToken: string | null): Promise<{
   granted: boolean;
@@ -215,6 +219,7 @@ export async function verifyDriveScopeGrant(accessToken: string | null): Promise
     return { granted: false, driveOwnerEmail: null };
   }
 
+  let email: string | null;
   try {
     const aboutUrl = assertGoogleDriveApiUrl(
       'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'
@@ -226,8 +231,21 @@ export async function verifyDriveScopeGrant(accessToken: string | null): Promise
       return { granted: false, driveOwnerEmail: null };
     }
     const data = (await aboutRes.json()) as { user?: { emailAddress?: unknown } };
-    const email =
-      typeof data?.user?.emailAddress === 'string' ? data.user.emailAddress : null;
+    email = typeof data?.user?.emailAddress === 'string' ? data.user.emailAddress : null;
+  } catch {
+    return { granted: false, driveOwnerEmail: null };
+  }
+
+  try {
+    const filesUrl = assertGoogleDriveApiUrl(
+      'https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)'
+    );
+    const filesRes = await fetch(filesUrl.toString(), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!filesRes.ok) {
+      return { granted: false, driveOwnerEmail: null };
+    }
     return { granted: true, driveOwnerEmail: email };
   } catch {
     return { granted: false, driveOwnerEmail: null };
@@ -470,15 +488,134 @@ async function requestIsolatedDriveTokenWithGis(
  *   altering Firebase Auth `currentUser`.
  * - When unset, falls back to Firebase popup re-consent.
  */
+export interface EmailDriveLinkResult {
+  granted: boolean;
+  driveOwnerEmail: string | null;
+  user: User | null;
+  conflict: boolean;
+  popupBlocked: boolean;
+  cancelled: boolean;
+}
+
+/**
+ * Links (first time) or re-authorizes (retry after unchecking) Google Drive `drive.file`
+ * permission for an already Email-Link-authenticated Firebase user.
+ * Always passes `prompt: 'consent'` so Google shows the Drive permission checkbox.
+ */
+export async function linkGoogleDriveForCurrentUser(options?: {
+  selectAccount?: boolean;
+  loginHint?: string;
+}): Promise<EmailDriveLinkResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('No authenticated email session found. Please sign in again.');
+  }
+
+  const hasGoogleProvider = currentUser.providerData.some((p) => p.providerId === 'google.com');
+  const provider = buildGoogleProvider(
+    true,
+    options?.selectAccount ?? !hasGoogleProvider,
+    options?.loginHint ?? currentUser.email ?? undefined,
+    true
+  );
+
+  isSigningIn = true;
+  try {
+    const result = hasGoogleProvider
+      ? await reauthenticateWithPopup(currentUser, provider)
+      : await linkWithPopup(currentUser, provider);
+
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    const accessToken = credential?.accessToken ?? null;
+    const check = await verifyDriveScopeGrant(accessToken);
+
+    if (!check.granted || !accessToken) {
+      cachedDriveAccessToken = null;
+      return {
+        granted: false,
+        driveOwnerEmail: result.user.email ?? currentUser.email ?? null,
+        user: result.user,
+        conflict: false,
+        popupBlocked: false,
+        cancelled: false,
+      };
+    }
+
+    cachedDriveAccessToken = accessToken;
+    cachedDriveOwnerEmail = check.driveOwnerEmail ?? result.user.email ?? cachedDriveOwnerEmail;
+    return {
+      granted: true,
+      driveOwnerEmail: cachedDriveOwnerEmail,
+      user: result.user,
+      conflict: false,
+      popupBlocked: false,
+      cancelled: false,
+    };
+  } catch (err) {
+    cachedDriveAccessToken = null;
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+        ? err.code
+        : '';
+    if (code === 'auth/credential-already-in-use' || code === 'auth/email-already-in-use') {
+      return {
+        granted: false,
+        driveOwnerEmail: null,
+        user: currentUser,
+        conflict: true,
+        popupBlocked: false,
+        cancelled: false,
+      };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        granted: false,
+        driveOwnerEmail: null,
+        user: currentUser,
+        conflict: false,
+        popupBlocked: true,
+        cancelled: false,
+      };
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return {
+        granted: false,
+        driveOwnerEmail: null,
+        user: currentUser,
+        conflict: false,
+        popupBlocked: false,
+        cancelled: true,
+      };
+    }
+    throw err;
+  } finally {
+    isSigningIn = false;
+  }
+}
+
 export async function connectOrSwitchGoogleDrive(
   selectAccount = true
 ): Promise<DriveConnectResult> {
   const gisClientId = getGisClientId();
   if (gisClientId) {
-    return requestIsolatedDriveTokenWithGis(gisClientId, selectAccount);
+    const gisResult = await requestIsolatedDriveTokenWithGis(gisClientId, selectAccount);
+    const check = await verifyDriveScopeGrant(gisResult.accessToken);
+    if (!check.granted) {
+      cachedDriveAccessToken = null;
+      throw new Error(
+        'Google Drive Permission Required: You unchecked the Google Drive access box. Please try again and tick the checkbox.'
+      );
+    }
+    return {
+      ...gisResult,
+      driveOwnerEmail: check.driveOwnerEmail ?? gisResult.driveOwnerEmail,
+    };
   }
 
   const currentUser = auth.currentUser;
+  const hasGoogleProvider = Boolean(
+    currentUser?.providerData.some((p) => p.providerId === 'google.com')
+  );
   const provider = buildGoogleProvider(
     true,
     selectAccount,
@@ -486,24 +623,23 @@ export async function connectOrSwitchGoogleDrive(
     true
   );
   let result;
-  if (
-    currentUser &&
-    !selectAccount &&
-    currentUser.providerData.some((p) => p.providerId === 'google.com')
-  ) {
+  if (currentUser && !hasGoogleProvider) {
+    result = await linkWithPopup(currentUser, provider);
+  } else if (currentUser && !selectAccount && hasGoogleProvider) {
     result = await reauthenticateWithPopup(currentUser, provider);
   } else {
     result = await signInWithPopup(auth, provider);
   }
   const credential = GoogleAuthProvider.credentialFromResult(result);
   if (!credential?.accessToken) {
+    cachedDriveAccessToken = null;
     throw new Error('Google Drive authorization did not return an access token.');
   }
   const check = await verifyDriveScopeGrant(credential.accessToken);
   if (!check.granted) {
     cachedDriveAccessToken = null;
     throw new Error(
-      'Google Drive permission was not granted. Please check the Google Drive access box on the consent screen.'
+      'Google Drive Permission Required: You unchecked the Google Drive access box. You cannot proceed without checking Google Drive permission. Please try again and tick the checkbox.'
     );
   }
   cachedDriveAccessToken = credential.accessToken;
