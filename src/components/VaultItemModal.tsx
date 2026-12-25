@@ -9,8 +9,10 @@ import {
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react';
+import { evaluatePasswordStrength } from '../utils/vaultHealth';
 import {
   BankAccountRecordSchema,
   CardRecordSchema,
@@ -56,8 +58,8 @@ const KIND_TABS: Array<{ kind: VaultItemKind; label: string; Icon: React.FC<{ cl
 ];
 
 const INPUT_CLASS =
-  'w-full min-h-[40px] rounded-xl border border-white/[0.12] bg-[#0B111E] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-500/60';
-const LABEL_CLASS = 'block text-[11px] font-medium text-slate-400 mb-1';
+  'w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-600 dark:focus:border-emerald-500/60';
+const LABEL_CLASS = 'block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1';
 
 export const VaultItemModal: React.FC<VaultItemModalProps> = ({
   open,
@@ -159,6 +161,11 @@ const VaultItemModalInner: React.FC<{
   );
   const [noteContent, setNoteContent] = useState(noteInit?.content ?? '');
 
+  // Shared Favorite / Pin state
+  const [isFavorite, setIsFavorite] = useState<boolean>(() =>
+    Boolean(editing?.record.isFavorite)
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy) onClose();
@@ -221,7 +228,7 @@ const VaultItemModalInner: React.FC<{
           notes: accNotes,
           category: accCategory,
           tags: accInit?.tags ?? [],
-          isFavorite: accInit?.isFavorite ?? false,
+          isFavorite,
           isArchived: accInit?.isArchived ?? false,
           createdAt: accInit?.createdAt ?? now,
           updatedAt: now,
@@ -248,7 +255,7 @@ const VaultItemModalInner: React.FC<{
           atmPin: highRiskConsent ? atmPin.replace(/\D/g, '').slice(0, 6) || null : null,
           cardThemeColor: cardInit?.cardThemeColor ?? 'obsidian-blue',
           notes: cardNotes,
-          isFavorite: cardInit?.isFavorite ?? false,
+          isFavorite,
           isArchived: cardInit?.isArchived ?? false,
           createdAt: cardInit?.createdAt ?? now,
           updatedAt: now,
@@ -263,7 +270,7 @@ const VaultItemModalInner: React.FC<{
           url: loginUrl,
           category: loginCategory,
           notes: loginNotes,
-          isFavorite: loginInit?.isFavorite ?? false,
+          isFavorite,
           createdAt: loginInit?.createdAt ?? now,
           updatedAt: now,
         });
@@ -274,7 +281,7 @@ const VaultItemModalInner: React.FC<{
           title: noteTitle,
           content: noteContent,
           category: noteCategory,
-          isFavorite: noteInit?.isFavorite ?? false,
+          isFavorite,
           createdAt: noteInit?.createdAt ?? now,
           updatedAt: now,
         });
@@ -301,34 +308,51 @@ const VaultItemModalInner: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-item-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm p-2 sm:p-4"
     >
-      <div className="w-full max-w-xl max-h-[92dvh] rounded-2xl sm:rounded-3xl border border-white/[0.12] bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-xl max-h-[92dvh] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div>
-            <h2 id="vault-item-modal-title" className="font-display text-base sm:text-lg font-bold text-white">
+            <h2 id="vault-item-modal-title" className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               {isEdit ? 'Edit Encrypted Item' : 'Add New Encrypted Item'}
             </h2>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
               Encrypted with AES-256-GCM inside your browser before saving.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label="Close modal"
-            className="w-9 h-9 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.07] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsFavorite((f) => !f)}
+              aria-pressed={isFavorite}
+              aria-label={isFavorite ? 'Remove from favorites' : 'Pin to favorites'}
+              title={isFavorite ? 'Pinned to top' : 'Pin to favorites'}
+              className={`min-h-[40px] px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium border transition-colors ${
+                isFavorite
+                  ? 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+              <span className="hidden sm:inline">{isFavorite ? 'Pinned' : 'Pin'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              aria-label="Close modal"
+              className="min-h-[40px] min-w-[40px] rounded-xl inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Form Body */}
         <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 overflow-y-auto p-5 space-y-4">
           {!isEdit && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#090D16] border border-white/[0.08]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-white/[0.08]">
               {KIND_TABS.map(({ kind: tKind, label, Icon }) => {
                 const active = kind === tKind;
                 return (
@@ -342,7 +366,7 @@ const VaultItemModalInner: React.FC<{
                     className={`py-2 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-emerald-600 text-white'
-                        : 'text-slate-400 hover:text-white hover:bg-white/[0.05]'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.05]'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -356,7 +380,7 @@ const VaultItemModalInner: React.FC<{
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-red-500/35 bg-red-500/12 px-3 py-2.5 text-xs text-red-200"
+              className="rounded-xl border border-red-300 dark:border-red-500/35 bg-red-50 dark:bg-red-500/12 px-3 py-2.5 text-xs text-red-800 dark:text-red-200"
             >
               {error}
             </div>
@@ -471,7 +495,7 @@ const VaultItemModalInner: React.FC<{
                     type="button"
                     onClick={() => setShowSecret((s) => !s)}
                     aria-label={showSecret ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   >
                     {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -611,8 +635,8 @@ const VaultItemModalInner: React.FC<{
               </div>
 
               {/* Strict Opt-In High-Risk Consent (AUD-03) */}
-              <div className="sm:col-span-2 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-3 space-y-3">
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-amber-100 leading-snug">
+              <div className="sm:col-span-2 rounded-xl border border-amber-400/50 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/[0.06] p-3 space-y-3">
+                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-amber-900 dark:text-amber-100 leading-snug">
                   <input
                     type="checkbox"
                     checked={highRiskConsent}
@@ -624,10 +648,10 @@ const VaultItemModalInner: React.FC<{
                         setAtmPin('');
                       }
                     }}
-                    className="mt-0.5 accent-emerald-500"
+                    className="mt-0.5 accent-emerald-600 dark:accent-emerald-500"
                   />
                   <span>
-                    <ShieldAlert className="inline w-3.5 h-3.5 mr-1 text-amber-400" />
+                    <ShieldAlert className="inline w-3.5 h-3.5 mr-1 text-amber-600 dark:text-amber-400" />
                     Opt in to store CVV &amp; ATM PIN (z-secure is a personal vault, not PCI-DSS
                     certified; unchecking wipes both on save).
                   </span>
@@ -728,7 +752,7 @@ const VaultItemModalInner: React.FC<{
                     type="button"
                     onClick={() => setShowSecret((s) => !s)}
                     aria-label={showSecret ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   >
                     {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -804,12 +828,12 @@ const VaultItemModalInner: React.FC<{
 
           {/* Built-in Cryptographic Password / PIN Generator */}
           {kind !== 'note' && (
-            <div className="rounded-xl border border-emerald-500/25 bg-[#090D16] p-3 space-y-2.5">
+            <div className="rounded-xl border border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-50/50 dark:bg-[#090D16] p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setShowGenerator((g) => !g)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-200 transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{showGenerator ? 'Hide' : 'Open'} Cryptographic Password / PIN Generator</span>
@@ -817,7 +841,7 @@ const VaultItemModalInner: React.FC<{
                 <button
                   type="button"
                   onClick={() => setShowSecret((s) => !s)}
-                  className="text-[11px] text-slate-400 hover:text-white transition-colors"
+                  className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                 >
                   {showSecret ? 'Mask fields' : 'Reveal fields'}
                 </button>
@@ -837,7 +861,7 @@ const VaultItemModalInner: React.FC<{
                         className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                           genMode === m
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-white/[0.06] text-slate-400 hover:text-white'
+                            : 'bg-slate-200/80 dark:bg-white/[0.06] text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                         }`}
                       >
                         {m === 'password' ? 'Strong Password' : 'Numeric PIN'}
@@ -846,28 +870,67 @@ const VaultItemModalInner: React.FC<{
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <code className="flex-1 px-3 py-2 rounded-lg bg-[#0E1525] border border-white/[0.08] font-mono text-xs text-emerald-300 break-all">
+                    <code className="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-[#0E1525] border border-slate-200 dark:border-white/[0.08] font-mono text-xs text-emerald-700 dark:text-emerald-300 break-all">
                       {generatedValue}
                     </code>
                     <button
                       type="button"
                       onClick={() => regenerate()}
                       aria-label="Regenerate value"
-                      className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-white/[0.12] bg-white/[0.05] text-slate-200 hover:bg-white/[0.1]"
+                      className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-white/[0.05] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.1]"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={applyGenerated}
-                      className="min-h-[36px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium whitespace-nowrap"
+                      className="min-h-[40px] px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium whitespace-nowrap"
                     >
                       Use {genMode === 'pin' ? 'PIN' : 'Password'}
                     </button>
                   </div>
 
+                  {/* Real-time Entropy Strength Meter */}
+                  {(() => {
+                    const entropyBits =
+                      genMode === 'pin'
+                        ? Math.round(pinLength * Math.log2(10))
+                        : evaluatePasswordStrength(generatedValue).bits;
+                    const pct = Math.min(100, Math.round((entropyBits / 128) * 100));
+                    const label =
+                      genMode === 'pin'
+                        ? `${pinLength}-digit CSPRNG PIN`
+                        : evaluatePasswordStrength(generatedValue).label;
+                    const barColor =
+                      entropyBits >= 80
+                        ? 'bg-emerald-500'
+                        : entropyBits >= 50
+                          ? 'bg-cyan-500'
+                          : entropyBits >= 24
+                            ? 'bg-amber-500'
+                            : 'bg-red-500';
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-slate-600 dark:text-slate-400">
+                            Entropy strength: <strong className="text-slate-900 dark:text-white">{label}</strong>
+                          </span>
+                          <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
+                            ~{entropyBits} bits
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-200 dark:bg-white/[0.1] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-200 ${barColor}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {genMode === 'password' ? (
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-700 dark:text-slate-300">
                       <label className="flex items-center gap-2">
                         <span>Length: {genOptions.length}</span>
                         <input
@@ -880,7 +943,7 @@ const VaultItemModalInner: React.FC<{
                             setGenOptions(next);
                             regenerate('password', next, pinLength);
                           }}
-                          className="accent-emerald-500 w-24"
+                          className="accent-emerald-600 dark:accent-emerald-500 w-24"
                         />
                       </label>
                       {(
@@ -907,14 +970,14 @@ const VaultItemModalInner: React.FC<{
                                 regenerate('password', next, pinLength);
                               }
                             }}
-                            className="accent-emerald-500"
+                            className="accent-emerald-600 dark:accent-emerald-500"
                           />
                           <span className="font-mono">{label}</span>
                         </label>
                       ))}
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 text-[11px] text-slate-300">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
                       <span>Digits:</span>
                       {([4, 6, 8] as const).map((len) => (
                         <button
@@ -926,8 +989,8 @@ const VaultItemModalInner: React.FC<{
                           }}
                           className={`px-2.5 py-1 rounded-md font-mono transition-colors ${
                             pinLength === len
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                              : 'bg-white/[0.05] text-slate-400 hover:text-white border border-transparent'
+                              ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-600/40 dark:border-emerald-500/40'
+                              : 'bg-slate-200/80 dark:bg-white/[0.05] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-transparent'
                           }`}
                         >
                           {len}
@@ -941,12 +1004,12 @@ const VaultItemModalInner: React.FC<{
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-white/[0.08]">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
             <button
               type="button"
               onClick={onClose}
               disabled={busy}
-              className="min-h-[40px] px-4 rounded-xl border border-white/[0.12] text-xs font-medium text-slate-300 hover:bg-white/[0.06] transition-colors"
+              className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-white/[0.12] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
             >
               Cancel
             </button>

@@ -22,6 +22,7 @@ import {
   fetchAdminMembersPage,
 } from '../services/firebaseClient';
 import type { MemberDirectoryRow } from '../types/vault';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 
 type ActiveWindowDays = 7 | 30;
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -183,7 +184,7 @@ export const AdminPage: React.FC = () => {
   // Strict Non-Admin Gate (triggers zero Firestore admin queries)
   if (!authorized) {
     return (
-      <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#050508] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+      <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#050810] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6 transition-colors duration-200">
         <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-red-500/12 text-red-500 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-6 h-6" />
@@ -210,7 +211,7 @@ export const AdminPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#050508] text-slate-900 dark:text-slate-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#F8FAFC] dark:bg-[#050810] text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       {/* Subtle ambient glow matching z-secure visual language */}
       <div
         className="pointer-events-none fixed inset-0 hidden dark:block overflow-hidden"
@@ -221,7 +222,7 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {/* Dedicated Admin Top Bar */}
-      <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200/80 dark:border-white/[0.08] bg-[#F8FAFC]/85 dark:bg-[#050508]/85 backdrop-blur-2xl">
+      <header className="sticky top-0 z-30 h-14 sm:h-16 border-b border-slate-200/80 dark:border-white/[0.08] bg-[#F8FAFC]/85 dark:bg-[#050810]/85 backdrop-blur-2xl">
         <div className="max-w-[1200px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/30 inline-flex items-center justify-center text-emerald-500 shrink-0">
@@ -241,6 +242,7 @@ export const AdminPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggleButton />
             <Link
               to="/vault"
               className="min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-xs font-medium transition-colors whitespace-nowrap"

@@ -30,8 +30,22 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var pref = window.localStorage.getItem('z_secure_theme_pref') || 'dark';
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = pref === 'dark' || (pref === 'system' && prefersDark);
+          document.documentElement.classList.toggle('dark', isDark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#050810' : '#F8FAFC');
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#F8FAFC] text-[#0F172A] dark:bg-[#07090E] dark:text-[#F1F5F9] antialiased selection:bg-emerald-500/25 selection:text-emerald-900 dark:selection:text-emerald-200">
+  <body class="bg-[#F8FAFC] text-[#0F172A] dark:bg-[#050810] dark:text-[#F1F5F9] antialiased selection:bg-emerald-500/25 selection:text-emerald-900 dark:selection:text-emerald-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

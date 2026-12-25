@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { ThemeToggleButton } from '../components/ThemeToggleButton';
 
 const LegalShell: React.FC<{
   title: string;
@@ -8,7 +9,7 @@ const LegalShell: React.FC<{
   alternateLink: { to: string; label: string };
   children: React.ReactNode;
 }> = ({ title, updated, alternateLink, children }) => (
-  <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100">
+  <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#050810] text-slate-900 dark:text-slate-100 transition-colors duration-200">
     <header className="border-b border-slate-200 dark:border-white/8">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <Link
@@ -25,8 +26,9 @@ const LegalShell: React.FC<{
           >
             {alternateLink.label}
           </Link>
-          <span aria-hidden="true">·</span>
-          <span>Updated {updated}</span>
+          <span aria-hidden="true" className="hidden sm:inline">·</span>
+          <span className="hidden sm:inline">Updated {updated}</span>
+          <ThemeToggleButton />
         </div>
       </div>
     </header>

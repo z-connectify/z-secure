@@ -20,7 +20,7 @@
 
   .dark body {
     letter-spacing: 0.01em;
-    background-color: #050508;
+    background-color: #050810;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -51,6 +51,18 @@
 .text-metallic {
   background: linear-gradient(
     180deg,
+    #0f172a 0%,
+    #1e293b 58%,
+    #475569 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .text-metallic {
+  background: linear-gradient(
+    180deg,
     #ffffff 0%,
     #f1f5f9 48%,
     #94a3b8 100%
@@ -63,6 +75,18 @@
 .text-metallic-emerald {
   background: linear-gradient(
     135deg,
+    #064e3b 0%,
+    #047857 52%,
+    #059669 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .text-metallic-emerald {
+  background: linear-gradient(
+    135deg,
     #ffffff 0%,
     #a7f3d0 50%,
     #34d399 100%
@@ -70,6 +94,17 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+@keyframes z-theme-spin {
+  from {
+    transform: rotate(-45deg) scale(0.82);
+    opacity: 0.4;
+  }
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
 }
 
 @keyframes z-conic-spin {

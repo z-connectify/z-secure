@@ -7,8 +7,9 @@ import React from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { VaultProvider, useVault } from './context/VaultContext';
-import { useTheme } from './hooks/useTheme';
+import { ThemeProvider } from './context/ThemeContext';
 import { ToastStack } from './components/CommonUI';
+import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { DrivePermissionGate } from './components/DrivePermissionGate';
 import { VaultShell } from './components/VaultShell';
 import { LandingPage } from './pages/LandingPage';
@@ -70,8 +71,6 @@ const AdminRouteWrapper: React.FC = () => {
 };
 
 const AppShell: React.FC = () => {
-  // Ensures dark/light theme preference is synchronized on every route (including public pages)
-  useTheme();
   const { toasts, dismissToast } = useVault();
 
   return (
@@ -122,6 +121,7 @@ const AppShell: React.FC = () => {
       </Routes>
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ScrollToTopButton />
     </>
   );
 };
@@ -130,11 +130,13 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AppErrorBoundary>
-        <BrowserRouter>
-          <VaultProvider>
-            <AppShell />
-          </VaultProvider>
-        </BrowserRouter>
+        <ThemeProvider>
+          <BrowserRouter>
+            <VaultProvider>
+              <AppShell />
+            </VaultProvider>
+          </BrowserRouter>
+        </ThemeProvider>
       </AppErrorBoundary>
     </MotionConfig>
   );

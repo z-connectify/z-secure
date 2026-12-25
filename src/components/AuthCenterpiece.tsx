@@ -371,32 +371,32 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
   return (
     <div className="relative w-full max-w-[448px]">
       {/* Rotating Conic-Gradient 1px Luminous Border Shell */}
-      <div className="relative overflow-hidden rounded-[26px] p-[1.5px] shadow-[0_32px_100px_rgba(0,0,0,0.8)]">
-        <div className="conic-glow-spinner opacity-85" aria-hidden="true" />
+      <div className="relative overflow-hidden rounded-[26px] p-[1.5px] shadow-[0_24px_70px_rgba(15,23,42,0.14)] dark:shadow-[0_32px_100px_rgba(0,0,0,0.8)]">
+        <div className="conic-glow-spinner opacity-55 dark:opacity-85" aria-hidden="true" />
         {/* Soft outer aura */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-[26px] border border-white/10"
+          className="pointer-events-none absolute inset-0 rounded-[26px] border border-slate-200/90 dark:border-white/10"
           aria-hidden="true"
         />
 
-        {/* Inner Frosted Obsidian Glass Card */}
-        <div className="relative rounded-[24.5px] bg-[#0B0C13]/92 backdrop-blur-2xl p-6 sm:p-8 overflow-hidden">
+        {/* Inner Frosted Glass Card */}
+        <div className="relative rounded-[24.5px] bg-white/95 dark:bg-[#0B0C13]/92 backdrop-blur-2xl p-6 sm:p-8 overflow-hidden">
           {/* Razor-thin top specular highlight */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-slate-300/70 dark:via-white/35 to-transparent"
           />
 
           <div className="flex items-center justify-between gap-3">
             <div className="inline-flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-400/25 flex items-center justify-center text-emerald-400">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500/15 to-cyan-500/15 dark:from-emerald-500/20 dark:to-cyan-500/20 border border-emerald-600/25 dark:border-emerald-400/25 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-display font-bold text-base tracking-tight text-white block leading-none">
+                <span className="font-display font-bold text-base tracking-tight text-slate-900 dark:text-white block leading-none">
                   z-secure
                 </span>
-                <span className="text-[11px] font-mono text-slate-400">
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   AES-256-GCM Personal Vault
                 </span>
               </div>
@@ -404,7 +404,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
 
             <div className="flex items-center gap-2">
               {mode === 'page' && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300/90">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 dark:text-emerald-300/90">
                   <Lock className="w-3 h-3" />
                   Zero-Knowledge
                 </span>
@@ -414,7 +414,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close sign-in modal"
-                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                  className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100/80 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/80 dark:hover:bg-white/10 transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -429,7 +429,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                 ? 'Confirm your email address'
                 : 'Access your encrypted vault'}
           </h2>
-          <p className="mt-2 text-sm text-slate-400 leading-relaxed">
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             {isHeldByDriveGate
               ? 'z-secure has no external database. Verified Google Drive file permission is required before Vault Setup or Dashboard access.'
               : needsEmailConfirm
@@ -441,9 +441,9 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
             <div
               role="alert"
               aria-live="assertive"
-              className="mt-5 rounded-xl border border-amber-400/45 bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-amber-100 flex items-start gap-2.5"
+              className="mt-5 rounded-xl border border-amber-500/40 dark:border-amber-400/45 bg-amber-50 dark:bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:text-amber-100 flex items-start gap-2.5"
             >
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <span>{DRIVE_DENIED_WARNING}</span>
             </div>
           )}
@@ -451,7 +451,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
           {error && (
             <div
               role="alert"
-              className="mt-5 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs leading-relaxed text-red-200"
+              className="mt-5 rounded-xl border border-red-300 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-xs leading-relaxed text-red-800 dark:text-red-200"
             >
               {error}
             </div>
@@ -459,8 +459,8 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
 
           {isCompletingLink ? (
             <div className="mt-8 py-10 text-center space-y-3">
-              <div className="w-8 h-8 mx-auto rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
-              <p className="text-sm font-medium text-slate-200">
+              <div className="w-8 h-8 mx-auto rounded-full border-2 border-emerald-500 dark:border-emerald-400 border-t-transparent animate-spin" />
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                 Verifying your passwordless sign-in link...
               </p>
             </div>
@@ -469,10 +469,10 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               {(emailVerifiedNotice || pendingEmailDriveLink) && !driveDeniedWarning && (
                 <div
                   role="status"
-                  className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs leading-relaxed text-emerald-100 flex items-start gap-2.5"
+                  className="rounded-xl border border-emerald-400/50 dark:border-emerald-500/35 bg-emerald-50 dark:bg-emerald-500/10 px-4 py-3 text-xs leading-relaxed text-emerald-900 dark:text-emerald-100 flex items-start gap-2.5"
                 >
                   <CheckCircle2
-                    className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400"
+                    className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400"
                     aria-hidden="true"
                   />
                   <span>{EMAIL_VERIFIED_DRIVE_PROMPT}</span>
@@ -480,7 +480,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               )}
 
               {popupBlockedNotice && (
-                <p className="text-[11px] leading-relaxed text-slate-300">
+                <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
                   Your browser blocked the automatic consent popup. Click the button below to open
                   Google Drive permission directly.
                 </p>
@@ -489,7 +489,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               {driveConflict && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-100 space-y-2.5"
+                  className="rounded-xl border border-amber-400/50 dark:border-amber-400/40 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:text-amber-100 space-y-2.5"
                 >
                   <p>
                     That Google Drive account is already linked to another z-secure login. You can
@@ -501,7 +501,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handlePrimaryGoogleSignIn(true)}
-                      className="flex-1 py-2 px-3 rounded-lg bg-white text-[#050508] text-xs font-semibold hover:bg-slate-100 transition-colors disabled:opacity-50"
+                      className="flex-1 py-2 px-3 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-[#050508] text-xs font-semibold hover:bg-slate-800 dark:hover:bg-slate-100 transition-colors disabled:opacity-50"
                     >
                       Switch to Google Account
                     </button>
@@ -509,7 +509,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void runEmailUserDriveLink(true)}
-                      className="flex-1 py-2 px-3 rounded-lg border border-white/20 text-white text-xs font-medium hover:bg-white/10 transition-colors disabled:opacity-50"
+                      className="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-white/20 text-slate-800 dark:text-white text-xs font-medium hover:bg-slate-100 dark:hover:bg-white/10 transition-colors disabled:opacity-50"
                     >
                       Choose Matching Account
                     </button>
@@ -518,8 +518,8 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               )}
 
               {user?.email && (
-                <p className="text-[11px] font-mono text-slate-400 truncate">
-                  Signed in as <span className="text-slate-200">{user.email}</span>
+                <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
+                  Signed in as <span className="text-slate-900 dark:text-slate-200">{user.email}</span>
                 </p>
               )}
 
@@ -550,7 +550,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                   type="button"
                   disabled={busy}
                   onClick={() => void handleSignOutFromGate()}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-50"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   Sign Out / Use Different Account
@@ -558,20 +558,20 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               </div>
             </div>
           ) : linkSent ? (
-            <div className="mt-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5">
-              <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
+            <div className="mt-6 rounded-2xl border border-emerald-400/50 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 p-5">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold text-sm">
                 <CheckCircle2 className="w-4 h-4" />
                 Passwordless sign-in link sent
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                Check <span className="font-mono text-white">{validation.normalized || email}</span>{' '}
+              <p className="mt-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                Check <span className="font-mono text-slate-900 dark:text-white">{validation.normalized || email}</span>{' '}
                 and click the one-time sign-in link. Right after email verification, you&apos;ll be
                 prompted to check the ✔️ Google Drive permission box to seal your vault.
               </p>
               <button
                 type="button"
                 onClick={() => setLinkSent(false)}
-                className="mt-4 text-xs font-medium text-emerald-300 hover:text-emerald-200 underline underline-offset-4"
+                className="mt-4 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-200 underline underline-offset-4"
               >
                 Use a different Gmail address
               </button>
@@ -588,7 +588,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       whileTap={{ scale: 0.99 }}
                       disabled={busy}
                       onClick={() => void handlePrimaryGoogleSignIn()}
-                      className="w-full min-h-[48px] rounded-xl bg-white hover:bg-slate-100 text-[#050508] font-semibold text-sm px-4 flex items-center justify-center gap-3 shadow-[0_12px_36px_rgba(255,255,255,0.12)] transition-colors disabled:opacity-50"
+                      className="w-full min-h-[48px] rounded-xl bg-white hover:bg-slate-50 dark:hover:bg-slate-100 text-[#0F172A] dark:text-[#050508] border border-slate-200 dark:border-transparent font-semibold text-sm px-4 flex items-center justify-center gap-3 shadow-sm dark:shadow-[0_12px_36px_rgba(255,255,255,0.12)] transition-colors disabled:opacity-50"
                     >
                       <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path
@@ -614,18 +614,18 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                           : 'Continue with Google'}
                       </span>
                     </motion.button>
-                    <p className="mt-2 text-[9.5px] sm:text-[10.5px] text-slate-400 text-center whitespace-nowrap tracking-[-0.01em]">
+                    <p className="mt-2 text-[9.5px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 text-center whitespace-nowrap tracking-[-0.01em]">
                       Always opens Google’s multi-account chooser so you select the exact profile.
                     </p>
                   </div>
 
                   {/* Clean Horizontal Divider: OR */}
                   <div className="my-6 flex items-center gap-3">
-                    <div className="flex-1 h-px bg-gradient-to-r from-transparent via-white/12 to-white/12" />
-                    <span className="text-[11px] font-mono tracking-[0.18em] text-slate-400">
+                    <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-300 dark:via-white/12 to-slate-300 dark:to-white/12" />
+                    <span className="text-[11px] font-mono tracking-[0.18em] text-slate-500 dark:text-slate-400">
                       OR
                     </span>
-                    <div className="flex-1 h-px bg-gradient-to-l from-transparent via-white/12 to-white/12" />
+                    <div className="flex-1 h-px bg-gradient-to-l from-transparent via-slate-300 dark:via-white/12 to-slate-300 dark:to-white/12" />
                   </div>
                 </>
               )}
@@ -636,21 +636,23 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor={`auth-gmail-input-${mode}`}
-                      className="text-xs font-medium text-slate-200"
+                      className="text-xs font-medium text-slate-700 dark:text-slate-200"
                     >
                       {needsEmailConfirm ? 'Email address' : 'Sign in / Sign up with Gmail'}
                     </label>
                     {!needsEmailConfirm && validation.valid && (
                       <span
                         className={`text-[11px] font-mono ${
-                          validation.kind === 'gmail' ? 'text-emerald-300' : 'text-blue-300'
+                          validation.kind === 'gmail'
+                            ? 'text-emerald-700 dark:text-emerald-300'
+                            : 'text-sky-700 dark:text-blue-300'
                         }`}
                       >
                         {validation.kind === 'gmail' ? 'Gmail' : 'Google Workspace'}
                       </span>
                     )}
                     {!needsEmailConfirm && !validation.valid && autoCompletedHint && (
-                      <span className="text-[11px] font-mono text-emerald-300 inline-flex items-center gap-1">
+                      <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
                         <Sparkles className="w-3 h-3" />
                         Auto-completed
                       </span>
@@ -674,12 +676,12 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       onBlur={() => setTouched(true)}
                       placeholder="yourname@gmail.com"
                       aria-describedby={`gmail-drive-note-${mode}`}
-                      className={`w-full min-h-[46px] rounded-xl border bg-[#06070C]/90 pl-10 pr-3.5 text-sm font-mono text-white placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 ${
+                      className={`w-full min-h-[46px] rounded-xl border bg-slate-50 dark:bg-[#06070C]/90 pl-10 pr-3.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 ${
                         touched && email && !validation.valid
-                          ? 'border-amber-500/55 focus:border-amber-400 focus:ring-amber-500/20'
+                          ? 'border-amber-500/60 dark:border-amber-500/55 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-amber-500/20'
                           : validation.valid
-                            ? 'border-emerald-500/45 focus:border-emerald-400 focus:ring-emerald-500/20'
-                            : 'border-white/12 focus:border-cyan-400/70 focus:ring-cyan-500/20'
+                            ? 'border-emerald-500/55 dark:border-emerald-500/45 focus:border-emerald-600 dark:focus:border-emerald-400 focus:ring-emerald-500/20'
+                            : 'border-slate-300 dark:border-white/12 focus:border-sky-500 dark:focus:border-cyan-400/70 focus:ring-sky-500/20 dark:focus:ring-cyan-500/20'
                       }`}
                     />
                   </div>
@@ -690,22 +692,22 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                         className={`text-[11px] leading-relaxed ${
                           validation.valid
                             ? validation.kind === 'gmail'
-                              ? 'text-emerald-300/95'
-                              : 'text-blue-300/95'
-                            : 'text-amber-300/95'
+                              ? 'text-emerald-700 dark:text-emerald-300/95'
+                              : 'text-sky-700 dark:text-blue-300/95'
+                            : 'text-amber-700 dark:text-amber-300/95'
                         }`}
                       >
                         {validation.message}
                       </p>
                     )}
                     {!needsEmailConfirm && (
-                      <p className="text-[11px] leading-relaxed text-slate-400 flex items-start gap-1.5">
-                        <HardDrive className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400 flex items-start gap-1.5">
+                        <HardDrive className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
                         <span>
                           A Gmail or Google Workspace account stores your encrypted vault in your
                           own Google Drive. Type{' '}
-                          <span className="font-mono text-slate-300">@</span> to auto-fill{' '}
-                          <span className="font-mono text-slate-300">@gmail.com</span>.
+                          <span className="font-mono text-slate-800 dark:text-slate-300">@</span> to auto-fill{' '}
+                          <span className="font-mono text-slate-800 dark:text-slate-300">@gmail.com</span>.
                         </span>
                       </p>
                     )}
@@ -717,7 +719,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.99 }}
                   disabled={busy}
-                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-cyan-500 hover:from-emerald-300 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
+                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
                 >
                   <span>
                     {busyMode === 'gmail'
@@ -737,7 +739,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => void handleSendPasswordlessLink()}
-                      className="text-xs text-slate-400 hover:text-emerald-300 transition-colors underline decoration-white/20 underline-offset-4 disabled:opacity-50"
+                      className="text-xs text-slate-600 dark:text-slate-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors underline decoration-slate-300 dark:decoration-white/20 underline-offset-4 disabled:opacity-50"
                     >
                       {busyMode === 'link'
                         ? 'Sending passwordless link...'
@@ -777,7 +779,7 @@ export const AuthModal: React.FC<{ open: boolean; onClose: () => void }> = ({ op
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#050508]/80 backdrop-blur-xl"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 dark:bg-[#050508]/80 backdrop-blur-xl"
           role="dialog"
           aria-modal="true"
           aria-label="Sign in to z-secure"
