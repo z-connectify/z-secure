@@ -39,6 +39,19 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   onClose,
   onOpenRecoveryModal,
 }) => {
+  if (!open) return null;
+  return (
+    <SpotlightSearchModalInner
+      onClose={onClose}
+      onOpenRecoveryModal={onOpenRecoveryModal}
+    />
+  );
+};
+
+const SpotlightSearchModalInner: React.FC<{
+  onClose: () => void;
+  onOpenRecoveryModal: () => void;
+}> = ({ onClose, onOpenRecoveryModal }) => {
   const { vaultPayload, envelope, lockVault, notify } = useVault();
   const { cycleTheme } = useTheme();
   const navigate = useNavigate();
@@ -49,9 +62,6 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    setSelectedIndex(0);
     const id = window.setTimeout(() => inputRef.current?.focus(), 20);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -59,7 +69,7 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
       window.clearTimeout(id);
       document.body.style.overflow = prevOverflow;
     };
-  }, [open]);
+  }, []);
 
   // Privacy-safe search strictly excludes passwords, transaction PINs, full card numbers, CVV, ATM PIN, note bodies
   const entries = useMemo<SpotlightEntry[]>(() => {
@@ -233,11 +243,6 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
   }, [cycleTheme, envelope, lockVault, navigate, notify, onClose, onOpenRecoveryModal, query, vaultPayload]);
 
   useEffect(() => {
-    setSelectedIndex(0);
-  }, [query]);
-
-  useEffect(() => {
-    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -255,14 +260,12 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [entries, onClose, open, selectedIndex]);
+  }, [entries, onClose, selectedIndex]);
 
   useEffect(() => {
     const activeEl = listRef.current?.querySelector<HTMLElement>(`[data-idx="${selectedIndex}"]`);
     activeEl?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
-
-  if (!open) return null;
 
   const grouped: Array<{ label: SpotlightEntry['group']; items: Array<{ entry: SpotlightEntry; flatIdx: number }> }> = [];
   entries.forEach((entry, flatIdx) => {
@@ -277,20 +280,23 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
       aria-modal="true"
       aria-label="Spotlight Vault Search"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] sm:pt-[14vh] px-3 sm:px-4 bg-slate-900/50 dark:bg-black/75 backdrop-blur-md no-print"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md no-print"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white/98 dark:bg-[#0D1320]/98 shadow-2xl overflow-hidden flex flex-col max-h-[72dvh]"
+        className="w-full max-w-[440px] sm:max-w-[480px] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white/98 dark:bg-[#0D1320]/98 shadow-2xl overflow-hidden flex flex-col max-h-[78dvh]"
       >
         {/* Search Input Header */}
-        <div className="flex items-center gap-3 px-4 h-14 border-b border-slate-200 dark:border-white/[0.08] shrink-0">
+        <div className="flex items-center gap-2.5 px-4 h-12 border-b border-slate-200 dark:border-white/[0.08] shrink-0">
           <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSelectedIndex(0);
+            }}
             placeholder="Search banks, cards, logins, notes, or commands..."
             aria-label="Search encrypted vault metadata"
             autoComplete="off"
@@ -301,14 +307,17 @@ export const SpotlightSearchModal: React.FC<SpotlightSearchModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
+            className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Results */}
-        <div ref={listRef} className="flex-1 overflow-y-auto p-2 space-y-3">
+        <div
+          ref={listRef}
+          className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] p-2 space-y-2.5"
+        >
           {grouped.length === 0 ? (
             <div className="py-10 px-4 text-center">
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">

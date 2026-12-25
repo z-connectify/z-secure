@@ -540,27 +540,32 @@ export const SyncHealthPage: React.FC = () => {
       {/* Interactive Record-Level Merge Modal (SYNC-002) */}
       {showMergeModal && conflictRemoteEnvelope && vaultPayload && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-labelledby="merge-modal-title"
+          onClick={() => {
+            if (!mergingBusy) setShowMergeModal(false);
+          }}
         >
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-6 max-h-[90vh] overflow-y-auto space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] sm:max-w-[480px] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl p-4 sm:p-5 max-h-[92dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] space-y-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-                  <GitMerge className="w-5 h-5" />
+                  <GitMerge className="w-4 h-4 shrink-0" />
                   <h3
                     id="merge-modal-title"
-                    className="font-display text-lg font-semibold text-slate-900 dark:text-white"
+                    className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate"
                   >
                     Record-Level Conflict Merge
                   </h3>
                 </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
                   Decrypt the conflicting Google Drive revision locally to combine unique accounts
-                  and cards from both vaults. Matching records keep whichever edit has the newer
-                  timestamp.
+                  and cards from both vaults. Matching records keep whichever edit is newer.
                 </p>
               </div>
               <button
@@ -568,7 +573,7 @@ export const SyncHealthPage: React.FC = () => {
                 disabled={mergingBusy}
                 onClick={() => setShowMergeModal(false)}
                 aria-label="Close merge dialog"
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

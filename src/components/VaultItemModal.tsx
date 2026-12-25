@@ -58,8 +58,8 @@ const KIND_TABS: Array<{ kind: VaultItemKind; label: string; Icon: React.FC<{ cl
 ];
 
 const INPUT_CLASS =
-  'w-full min-h-[40px] rounded-xl border border-slate-300 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-600 dark:focus:border-emerald-500/60';
-const LABEL_CLASS = 'block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1';
+  'w-full rounded-xl border border-slate-300 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B111E] px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-600 dark:focus:border-emerald-500/60';
+const LABEL_CLASS = 'block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate';
 
 export const VaultItemModal: React.FC<VaultItemModalProps> = ({
   open,
@@ -166,13 +166,46 @@ const VaultItemModalInner: React.FC<{
     Boolean(editing?.record.isFavorite)
   );
 
+  const handleRequestClose = () => {
+    setKind('account');
+    setError(null);
+    setShowSecret(false);
+    setShowGenerator(false);
+    setBankName('');
+    setAccountHolderName('');
+    setAccNickname('');
+    setAccountNumber('');
+    setIfscCode('');
+    setBranchName('');
+    setBankingUserId('');
+    setLoginPassword('');
+    setTransactionCredential('');
+    setBankingUrl('');
+    setAccNotes('');
+    setCardNickname('');
+    setCardholderName('');
+    setCardNumber('');
+    setCvv('');
+    setAtmPin('');
+    setCardNotes('');
+    setServiceName('');
+    setUsername('');
+    setPassword('');
+    setLoginUrl('');
+    setLoginNotes('');
+    setNoteTitle('');
+    setNoteContent('');
+    setIsFavorite(false);
+    onClose();
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape' && !busy) handleRequestClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [busy, onClose]);
+  });
 
   const regenerate = (
     nextMode: 'password' | 'pin' = genMode,
@@ -290,7 +323,7 @@ const VaultItemModalInner: React.FC<{
 
       setBusy(true);
       await onSave(item, isEdit);
-      onClose();
+      handleRequestClose();
     } catch (err) {
       if (err && typeof err === 'object' && 'issues' in err && Array.isArray(err.issues)) {
         const first = err.issues[0] as { message?: string } | undefined;
@@ -308,17 +341,26 @@ const VaultItemModalInner: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-labelledby="vault-item-modal-title"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm p-2 sm:p-4"
+      onClick={() => {
+        if (!busy) handleRequestClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
     >
-      <div className="w-full max-w-xl max-h-[92dvh] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[440px] sm:max-w-[480px] max-h-[92dvh] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden"
+      >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
-          <div>
-            <h2 id="vault-item-modal-title" className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="vault-item-modal-title"
+              className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate"
+            >
               {isEdit ? 'Edit Encrypted Item' : 'Add New Encrypted Item'}
             </h2>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Encrypted with AES-256-GCM inside your browser before saving.
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+              Encrypted with AES-256-GCM locally before saving.
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -328,7 +370,7 @@ const VaultItemModalInner: React.FC<{
               aria-pressed={isFavorite}
               aria-label={isFavorite ? 'Remove from favorites' : 'Pin to favorites'}
               title={isFavorite ? 'Pinned to top' : 'Pin to favorites'}
-              className={`min-h-[40px] px-2.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-medium border transition-colors ${
+              className={`min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 text-[11px] font-medium border transition-colors ${
                 isFavorite
                   ? 'border-amber-500/45 bg-amber-500/12 text-amber-700 dark:text-amber-300'
                   : 'border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400'
@@ -339,10 +381,10 @@ const VaultItemModalInner: React.FC<{
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleRequestClose}
               disabled={busy}
               aria-label="Close modal"
-              className="min-h-[40px] min-w-[40px] rounded-xl inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors"
+              className="min-h-[36px] min-w-[36px] rounded-lg inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -350,9 +392,12 @@ const VaultItemModalInner: React.FC<{
         </div>
 
         {/* Form Body */}
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 overflow-y-auto p-5 space-y-4">
+        <form
+          onSubmit={(e) => void handleSubmit(e)}
+          className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] p-4 sm:p-5 space-y-3"
+        >
           {!isEdit && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-white/[0.08]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-white/[0.08]">
               {KIND_TABS.map(({ kind: tKind, label, Icon }) => {
                 const active = kind === tKind;
                 return (
@@ -363,7 +408,7 @@ const VaultItemModalInner: React.FC<{
                       setKind(tKind);
                       setError(null);
                     }}
-                    className={`py-2 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
                       active
                         ? 'bg-emerald-600 text-white'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/[0.05]'
@@ -388,7 +433,7 @@ const VaultItemModalInner: React.FC<{
 
           {/* Bank Account Fields */}
           {kind === 'account' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className={LABEL_CLASS}>Bank Name *</label>
                 <input
@@ -396,7 +441,7 @@ const VaultItemModalInner: React.FC<{
                   required
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
-                  placeholder="e.g., HDFC Bank"
+                  placeholder="HDFC Bank"
                   className={INPUT_CLASS}
                 />
               </div>
@@ -406,12 +451,12 @@ const VaultItemModalInner: React.FC<{
                   type="text"
                   value={accNickname}
                   onChange={(e) => setAccNickname(e.target.value)}
-                  placeholder="e.g., Primary Salary"
+                  placeholder="Primary Salary"
                   className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS}>Account Holder Name *</label>
+                <label className={LABEL_CLASS}>Holder Name *</label>
                 <input
                   type="text"
                   required
@@ -428,87 +473,18 @@ const VaultItemModalInner: React.FC<{
                   required
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value)}
-                  placeholder="Minimum 4 digits"
+                  placeholder="Min 4 digits"
                   className={`${INPUT_CLASS} font-mono`}
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS}>IFSC Code</label>
+                <label className={LABEL_CLASS}>IFSC / Routing</label>
                 <input
                   type="text"
                   value={ifscCode}
                   onChange={(e) => setIfscCode(e.target.value.toUpperCase())}
-                  placeholder="e.g., HDFC0000123"
+                  placeholder="HDFC0000123"
                   className={`${INPUT_CLASS} font-mono uppercase`}
-                />
-              </div>
-              <div>
-                <label className={LABEL_CLASS}>Account Type &amp; Category</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <select
-                    value={accountType}
-                    onChange={(e) => setAccountType(e.target.value as AccountType)}
-                    className={INPUT_CLASS}
-                  >
-                    {(['Savings', 'Current', 'Salary', 'NRE', 'NRO', 'FD', 'RD', 'Loan', 'Other'] as const).map(
-                      (t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      )
-                    )}
-                  </select>
-                  <select
-                    value={accCategory}
-                    onChange={(e) => setAccCategory(e.target.value as AccountCategory)}
-                    className={INPUT_CLASS}
-                  >
-                    {(['Personal', 'Family', 'Business'] as const).map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className={LABEL_CLASS}>NetBanking User ID</label>
-                <input
-                  type="text"
-                  value={bankingUserId}
-                  onChange={(e) => setBankingUserId(e.target.value)}
-                  placeholder="Customer / Login ID"
-                  className={`${INPUT_CLASS} font-mono`}
-                />
-              </div>
-              <div>
-                <label className={LABEL_CLASS}>Login Password</label>
-                <div className="relative">
-                  <input
-                    type={showSecret ? 'text' : 'password'}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Optional"
-                    className={`${INPUT_CLASS} font-mono pr-10`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSecret((s) => !s)}
-                    aria-label={showSecret ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  >
-                    {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label className={LABEL_CLASS}>Transaction Password / PIN</label>
-                <input
-                  type={showSecret ? 'text' : 'password'}
-                  value={transactionCredential}
-                  onChange={(e) => setTransactionCredential(e.target.value)}
-                  placeholder="Optional"
-                  className={`${INPUT_CLASS} font-mono`}
                 />
               </div>
               <div>
@@ -521,24 +497,94 @@ const VaultItemModalInner: React.FC<{
                   className={INPUT_CLASS}
                 />
               </div>
-              <div className="sm:col-span-2">
-                <label className={LABEL_CLASS}>Official Banking URL (https://)</label>
+              <div>
+                <label className={LABEL_CLASS}>Account Type</label>
+                <select
+                  value={accountType}
+                  onChange={(e) => setAccountType(e.target.value as AccountType)}
+                  className={INPUT_CLASS}
+                >
+                  {(['Savings', 'Current', 'Salary', 'NRE', 'NRO', 'FD', 'RD', 'Loan', 'Other'] as const).map(
+                    (t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Category</label>
+                <select
+                  value={accCategory}
+                  onChange={(e) => setAccCategory(e.target.value as AccountCategory)}
+                  className={INPUT_CLASS}
+                >
+                  {(['Personal', 'Family', 'Business'] as const).map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>NetBanking User ID</label>
+                <input
+                  type="text"
+                  value={bankingUserId}
+                  onChange={(e) => setBankingUserId(e.target.value)}
+                  placeholder="Customer ID"
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Login Password</label>
+                <div className="relative">
+                  <input
+                    type={showSecret ? 'text' : 'password'}
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Optional"
+                    className={`${INPUT_CLASS} font-mono pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSecret((s) => !s)}
+                    aria-label={showSecret ? 'Hide password' : 'Show password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  >
+                    {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Txn Password / PIN</label>
+                <input
+                  type={showSecret ? 'text' : 'password'}
+                  value={transactionCredential}
+                  onChange={(e) => setTransactionCredential(e.target.value)}
+                  placeholder="Optional"
+                  className={`${INPUT_CLASS} font-mono`}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Banking URL</label>
                 <input
                   type="url"
                   value={bankingUrl}
                   onChange={(e) => setBankingUrl(e.target.value)}
-                  placeholder="https://netbanking.example.com"
+                  placeholder="https://netbanking..."
                   className={INPUT_CLASS}
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className={LABEL_CLASS}>Notes</label>
                 <textarea
-                  rows={2}
+                  rows={1}
                   value={accNotes}
                   onChange={(e) => setAccNotes(e.target.value)}
                   placeholder="Optional encrypted notes..."
-                  className={INPUT_CLASS}
+                  className={`${INPUT_CLASS} resize-none`}
                 />
               </div>
             </div>
@@ -546,15 +592,15 @@ const VaultItemModalInner: React.FC<{
 
           {/* Payment Card Fields */}
           {kind === 'card' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className={LABEL_CLASS}>Card Nickname / Bank *</label>
+                <label className={LABEL_CLASS}>Card Nickname *</label>
                 <input
                   type="text"
                   required
                   value={cardNickname}
                   onChange={(e) => setCardNickname(e.target.value)}
-                  placeholder="e.g., Regalia Platinum"
+                  placeholder="Regalia Platinum"
                   className={INPUT_CLASS}
                 />
               </div>
@@ -597,7 +643,7 @@ const VaultItemModalInner: React.FC<{
                   ))}
                 </select>
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className={LABEL_CLASS}>Card Number *</label>
                 <input
                   type={showSecret ? 'text' : 'password'}
@@ -635,8 +681,8 @@ const VaultItemModalInner: React.FC<{
               </div>
 
               {/* Strict Opt-In High-Risk Consent (AUD-03) */}
-              <div className="sm:col-span-2 rounded-xl border border-amber-400/50 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/[0.06] p-3 space-y-3">
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-amber-900 dark:text-amber-100 leading-snug">
+              <div className="col-span-2 rounded-xl border border-amber-400/50 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/[0.06] p-2.5 space-y-2">
+                <label className="flex items-start gap-2 cursor-pointer text-[11px] text-amber-900 dark:text-amber-100 leading-snug">
                   <input
                     type="checkbox"
                     checked={highRiskConsent}
@@ -648,17 +694,16 @@ const VaultItemModalInner: React.FC<{
                         setAtmPin('');
                       }
                     }}
-                    className="mt-0.5 accent-emerald-600 dark:accent-emerald-500"
+                    className="mt-0.5 accent-emerald-600 dark:accent-emerald-500 shrink-0"
                   />
                   <span>
                     <ShieldAlert className="inline w-3.5 h-3.5 mr-1 text-amber-600 dark:text-amber-400" />
-                    Opt in to store CVV &amp; ATM PIN (z-secure is a personal vault, not PCI-DSS
-                    certified; unchecking wipes both on save).
+                    Opt in to store CVV &amp; ATM PIN (unchecking wipes both on save).
                   </span>
                 </label>
 
                 {highRiskConsent && (
-                  <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div className="grid grid-cols-2 gap-2.5 pt-0.5">
                     <div>
                       <label className={LABEL_CLASS}>CVV (3–4 digits)</label>
                       <input
@@ -667,7 +712,7 @@ const VaultItemModalInner: React.FC<{
                         onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
                         placeholder="•••"
                         inputMode="numeric"
-                        className={`${INPUT_CLASS} font-mono`}
+                        className={`${INPUT_CLASS} font-mono tabular-nums`}
                       />
                     </div>
                     <div>
@@ -678,21 +723,21 @@ const VaultItemModalInner: React.FC<{
                         onChange={(e) => setAtmPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="••••"
                         inputMode="numeric"
-                        className={`${INPUT_CLASS} font-mono`}
+                        className={`${INPUT_CLASS} font-mono tabular-nums`}
                       />
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className={LABEL_CLASS}>Notes</label>
                 <textarea
-                  rows={2}
+                  rows={1}
                   value={cardNotes}
                   onChange={(e) => setCardNotes(e.target.value)}
-                  placeholder="Optional notes (billing cycle, reward notes)..."
-                  className={INPUT_CLASS}
+                  placeholder="Optional billing or reward notes..."
+                  className={`${INPUT_CLASS} resize-none`}
                 />
               </div>
             </div>
@@ -700,7 +745,7 @@ const VaultItemModalInner: React.FC<{
 
           {/* Password / ID Fields */}
           {kind === 'login' && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className={LABEL_CLASS}>Service / ID Name *</label>
                 <input
@@ -708,7 +753,7 @@ const VaultItemModalInner: React.FC<{
                   required
                   value={serviceName}
                   onChange={(e) => setServiceName(e.target.value)}
-                  placeholder="e.g., Income Tax Portal"
+                  placeholder="Income Tax Portal"
                   className={INPUT_CLASS}
                 />
               </div>
@@ -729,7 +774,7 @@ const VaultItemModalInner: React.FC<{
                 </select>
               </div>
               <div>
-                <label className={LABEL_CLASS}>Username / Email / ID</label>
+                <label className={LABEL_CLASS}>Username / Email</label>
                 <input
                   type="text"
                   value={username}
@@ -746,7 +791,7 @@ const VaultItemModalInner: React.FC<{
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Password or PIN"
-                    className={`${INPUT_CLASS} font-mono pr-10`}
+                    className={`${INPUT_CLASS} font-mono pr-9`}
                   />
                   <button
                     type="button"
@@ -754,11 +799,11 @@ const VaultItemModalInner: React.FC<{
                     aria-label={showSecret ? 'Hide password' : 'Show password'}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                   >
-                    {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showSecret ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className={LABEL_CLASS}>Website URL (https://)</label>
                 <input
                   type="url"
@@ -768,14 +813,14 @@ const VaultItemModalInner: React.FC<{
                   className={INPUT_CLASS}
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="col-span-2">
                 <label className={LABEL_CLASS}>Notes</label>
                 <textarea
                   rows={2}
                   value={loginNotes}
                   onChange={(e) => setLoginNotes(e.target.value)}
                   placeholder="Security hints or reference numbers..."
-                  className={INPUT_CLASS}
+                  className={`${INPUT_CLASS} resize-none`}
                 />
               </div>
             </div>
@@ -783,16 +828,16 @@ const VaultItemModalInner: React.FC<{
 
           {/* Secure Note Fields */}
           {kind === 'note' && (
-            <div className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2">
                   <label className={LABEL_CLASS}>Note Title *</label>
                   <input
                     type="text"
                     required
                     value={noteTitle}
                     onChange={(e) => setNoteTitle(e.target.value)}
-                    placeholder="e.g., Locker Key Reference"
+                    placeholder="Locker Key Reference"
                     className={INPUT_CLASS}
                   />
                 </div>
@@ -820,7 +865,7 @@ const VaultItemModalInner: React.FC<{
                   value={noteContent}
                   onChange={(e) => setNoteContent(e.target.value)}
                   placeholder="Write sensitive information here — encrypted strictly on this device..."
-                  className={`${INPUT_CLASS} font-mono text-xs leading-relaxed`}
+                  className={`${INPUT_CLASS} font-mono text-xs leading-relaxed resize-none`}
                 />
               </div>
             </div>
@@ -828,7 +873,7 @@ const VaultItemModalInner: React.FC<{
 
           {/* Built-in Cryptographic Password / PIN Generator */}
           {kind !== 'note' && (
-            <div className="rounded-xl border border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-50/50 dark:bg-[#090D16] p-3 space-y-2.5">
+            <div className="rounded-xl border border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-50/50 dark:bg-[#090D16] p-2.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -1004,10 +1049,10 @@ const VaultItemModalInner: React.FC<{
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-white/[0.08]">
+          <div className="flex items-center justify-end gap-2 pt-2.5 border-t border-slate-200 dark:border-white/[0.08]">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleRequestClose}
               disabled={busy}
               className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-white/[0.12] text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors"
             >

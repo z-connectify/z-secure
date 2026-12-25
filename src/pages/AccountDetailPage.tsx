@@ -342,78 +342,83 @@ export const AccountDetailPage: React.FC = () => {
       {/* Safe Share Modal (PROD-007) */}
       {showSafeShare && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-labelledby="safe-share-title"
+          onClick={() => setShowSafeShare(false)}
         >
-          <div className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] sm:max-w-[480px] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden"
+          >
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
-                  <ShieldCheck className="w-5 h-5" />
-                  <h3 id="safe-share-title" className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <h3 id="safe-share-title" className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                     Safe Share Account Summary
                   </h3>
                 </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  Passwords, transaction credentials, user IDs, CIFs, cards, CVVs, PINs, and notes
-                  are strictly excluded and cannot be added here.
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  Passwords, PINs, user IDs, cards, CVVs, and notes are strictly excluded.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSafeShare(false)}
                 aria-label="Close Safe Share"
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5 text-xs">
-              {(
-                [
-                  ['bankName', 'Bank Name'],
-                  ['accountHolderName', 'Account Holder'],
-                  ['accountNumber', 'Account Number'],
-                  ['ifscCode', 'IFSC Code'],
-                  ['branchName', 'Branch Name'],
-                  ['accountType', 'Account Type'],
-                  ['internetBankingUrl', 'Official Portal URL'],
-                ] as const
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/10 px-3 py-2.5 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={shareSelection[key]}
-                    onChange={(e) =>
-                      setShareSelection((prev) => ({ ...prev, [key]: e.target.checked }))
-                    }
-                    className="rounded border-slate-300 text-emerald-600"
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
+            <div className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] p-4 sm:p-5 space-y-3">
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                {(
+                  [
+                    ['bankName', 'Bank Name'],
+                    ['accountHolderName', 'Account Holder'],
+                    ['accountNumber', 'Account Number'],
+                    ['ifscCode', 'IFSC Code'],
+                    ['branchName', 'Branch Name'],
+                    ['accountType', 'Account Type'],
+                    ['internetBankingUrl', 'Official Portal URL'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label
+                    key={key}
+                    className="flex items-center gap-2 rounded-xl border border-slate-200 dark:border-white/[0.1] px-2.5 py-2 cursor-pointer text-slate-700 dark:text-slate-200"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={shareSelection[key]}
+                      onChange={(e) =>
+                        setShareSelection((prev) => ({ ...prev, [key]: e.target.checked }))
+                      }
+                      className="rounded border-slate-300 accent-emerald-600 shrink-0"
+                    />
+                    <span className="truncate">{label}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div>
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">
+                  Review exact output before copying
+                </p>
+                <pre className="rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#090D16] p-3 font-mono text-[11px] whitespace-pre-wrap text-slate-800 dark:text-slate-200 min-h-[88px]">
+                  {safeShareText || 'Select at least one field above.'}
+                </pre>
+              </div>
             </div>
 
-            <div className="mt-5">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                Review exact output before copying
-              </p>
-              <pre className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#161C28] p-4 font-mono text-xs whitespace-pre-wrap text-slate-800 dark:text-slate-200 min-h-[110px]">
-                {safeShareText || 'Select at least one field above.'}
-              </pre>
-            </div>
-
-            <div className="mt-6 flex items-center justify-end gap-3">
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-white/[0.08] flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowSafeShare(false)}
-                className="min-h-[44px] px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-sm font-medium"
+                className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
               >
                 Close
               </button>
@@ -421,9 +426,9 @@ export const AccountDetailPage: React.FC = () => {
                 type="button"
                 disabled={!safeShareText}
                 onClick={() => void handleCopySafeShare()}
-                className="min-h-[44px] px-5 inline-flex items-center gap-2 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium disabled:opacity-45"
+                className="min-h-[40px] px-4 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-45"
               >
-                {copiedSafeShare ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copiedSafeShare ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 {copiedSafeShare ? 'Copied' : 'Copy Safe Summary'}
               </button>
             </div>

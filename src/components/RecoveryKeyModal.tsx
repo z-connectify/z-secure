@@ -23,6 +23,12 @@ interface RecoveryKeyModalProps {
 }
 
 export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClose }) => {
+  const { envelope } = useVault();
+  if (!open || !envelope) return null;
+  return <RecoveryKeyModalInner onClose={onClose} />;
+};
+
+const RecoveryKeyModalInner: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { envelope, changeCredential, notify } = useVault();
   const [tab, setTab] = useState<'status' | 'regenerate'>('status');
 
@@ -41,24 +47,14 @@ export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClos
   const [rotateError, setRotateError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setTab('status');
-    setVerifyInput('');
-    setVerifyState('idle');
-    setVerifyReason(null);
-    setGenerated(null);
-    setCopiedKey(false);
-    setConfirmGroup('');
-    setCurrentSecret('');
-    setRotateError(null);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !rotating) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, open, rotating]);
+  }, [onClose, rotating]);
 
-  if (!open || !envelope) return null;
+  if (!envelope) return null;
 
   const recoveryActive = Boolean(!envelope.paranoidMode && envelope.wrappers.recovery);
 
@@ -137,19 +133,22 @@ export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClos
       aria-modal="true"
       aria-labelledby="recovery-modal-title"
       onClick={() => !rotating && onClose()}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 dark:bg-black/75 backdrop-blur-sm p-2 sm:p-4 no-print"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md no-print"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[92dvh] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[440px] sm:max-w-[480px] max-h-[92dvh] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
-          <div>
-            <h2 id="recovery-modal-title" className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="recovery-modal-title"
+              className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate"
+            >
               Recovery Key
             </h2>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
               Zero-knowledge status checker &amp; key rotation
             </p>
           </div>
@@ -158,19 +157,19 @@ export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClos
             onClick={onClose}
             disabled={rotating}
             aria-label="Close recovery key modal"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors"
+            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Mode Switch */}
-        <div className="px-5 pt-4 shrink-0">
+        <div className="px-4 sm:px-5 pt-3 shrink-0">
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#090D16] border border-slate-200 dark:border-white/[0.08]">
             <button
               type="button"
               onClick={() => setTab('status')}
-              className={`min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
+              className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 tab === 'status'
                   ? 'bg-white dark:bg-[#131C2E] text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -184,7 +183,7 @@ export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClos
                 setTab('regenerate');
                 if (!generated) void handleGenerate();
               }}
-              className={`min-h-[40px] rounded-lg text-xs font-medium transition-colors ${
+              className={`py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 tab === 'regenerate'
                   ? 'bg-white dark:bg-[#131C2E] text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -195,7 +194,7 @@ export const RecoveryKeyModal: React.FC<RecoveryKeyModalProps> = ({ open, onClos
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] p-4 sm:p-5 space-y-3">
           {tab === 'status' ? (
             <>
               <div

@@ -380,7 +380,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
         />
 
         {/* Inner Frosted Glass Card */}
-        <div className="relative rounded-[24.5px] bg-white/95 dark:bg-[#0B0C13]/92 backdrop-blur-2xl p-6 sm:p-8 overflow-hidden">
+        <div className="relative rounded-[24.5px] bg-white/95 dark:bg-[#0B0C13]/92 backdrop-blur-2xl p-5 sm:p-6 overflow-hidden">
           {/* Razor-thin top specular highlight */}
           <div
             aria-hidden="true"
@@ -422,14 +422,14 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
             </div>
           </div>
 
-          <h2 className="mt-6 font-display text-2xl sm:text-[26px] font-bold tracking-[-0.03em] text-metallic">
+          <h2 className="mt-4 font-display text-2xl sm:text-[26px] font-bold tracking-[-0.03em] text-metallic">
             {isHeldByDriveGate
               ? 'Connect Google Drive to continue'
               : needsEmailConfirm
                 ? 'Confirm your email address'
                 : 'Access your encrypted vault'}
           </h2>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             {isHeldByDriveGate
               ? 'z-secure has no external database. Verified Google Drive file permission is required before Vault Setup or Dashboard access.'
               : needsEmailConfirm
@@ -441,7 +441,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
             <div
               role="alert"
               aria-live="assertive"
-              className="mt-5 rounded-xl border border-amber-500/40 dark:border-amber-400/45 bg-amber-50 dark:bg-amber-500/12 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:text-amber-100 flex items-start gap-2.5"
+              className="mt-3.5 rounded-xl border border-amber-500/40 dark:border-amber-400/45 bg-amber-50 dark:bg-amber-500/12 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 flex items-start gap-2.5"
             >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
               <span>{DRIVE_DENIED_WARNING}</span>
@@ -451,21 +451,21 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
           {error && (
             <div
               role="alert"
-              className="mt-5 rounded-xl border border-red-300 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-xs leading-relaxed text-red-800 dark:text-red-200"
+              className="mt-3.5 rounded-xl border border-red-300 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-2.5 text-xs leading-relaxed text-red-800 dark:text-red-200"
             >
               {error}
             </div>
           )}
 
           {isCompletingLink ? (
-            <div className="mt-8 py-10 text-center space-y-3">
+            <div className="mt-6 py-8 text-center space-y-3">
               <div className="w-8 h-8 mx-auto rounded-full border-2 border-emerald-500 dark:border-emerald-400 border-t-transparent animate-spin" />
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                 Verifying your passwordless sign-in link...
               </p>
             </div>
           ) : isHeldByDriveGate ? (
-            <div className="mt-5 space-y-4">
+            <div className="mt-4 space-y-3.5">
               {(emailVerifiedNotice || pendingEmailDriveLink) && !driveDeniedWarning && (
                 <div
                   role="status"
@@ -534,7 +534,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       ? void runEmailUserDriveLink(true)
                       : void handlePrimaryGoogleSignIn(true)
                   }
-                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-cyan-500 hover:from-emerald-300 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
+                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 via-emerald-500 to-cyan-500 hover:from-emerald-300 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
                 >
                   <span>
                     {busy
@@ -581,14 +581,14 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               {!needsEmailConfirm && (
                 <>
                   {/* Primary Option: Sleek High-Contrast Continue with Google (prompt: select_account) */}
-                  <div className="mt-6">
+                  <div className="mt-4">
                     <motion.button
                       type="button"
                       whileHover={{ y: -1 }}
                       whileTap={{ scale: 0.99 }}
                       disabled={busy}
                       onClick={() => void handlePrimaryGoogleSignIn()}
-                      className="w-full min-h-[48px] rounded-xl bg-white hover:bg-slate-50 dark:hover:bg-slate-100 text-[#0F172A] dark:text-[#050508] border border-slate-200 dark:border-transparent font-semibold text-sm px-4 flex items-center justify-center gap-3 shadow-sm dark:shadow-[0_12px_36px_rgba(255,255,255,0.12)] transition-colors disabled:opacity-50"
+                      className="w-full min-h-[44px] py-2.5 rounded-xl bg-white hover:bg-slate-50 dark:hover:bg-slate-100 text-[#0F172A] dark:text-[#050508] border border-slate-200 dark:border-transparent font-semibold text-sm px-4 flex items-center justify-center gap-3 shadow-sm dark:shadow-[0_12px_36px_rgba(255,255,255,0.12)] transition-colors disabled:opacity-50"
                     >
                       <svg className="w-[18px] h-[18px] shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                         <path
@@ -614,13 +614,13 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                           : 'Continue with Google'}
                       </span>
                     </motion.button>
-                    <p className="mt-2 text-[9.5px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 text-center whitespace-nowrap tracking-[-0.01em]">
+                    <p className="mt-1.5 text-[9.5px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 text-center whitespace-nowrap tracking-[-0.01em]">
                       Always opens Google’s multi-account chooser so you select the exact profile.
                     </p>
                   </div>
 
                   {/* Clean Horizontal Divider: OR */}
-                  <div className="my-6 flex items-center gap-3">
+                  <div className="my-4 flex items-center gap-3">
                     <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-300 dark:via-white/12 to-slate-300 dark:to-white/12" />
                     <span className="text-[11px] font-mono tracking-[0.18em] text-slate-500 dark:text-slate-400">
                       OR
@@ -631,7 +631,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
               )}
 
               {/* Secondary Option: Smart '@' -> '@gmail.com' Auto-Complete Input */}
-              <form onSubmit={(e) => void handleTargetedGmailSubmit(e)} className="space-y-4">
+              <form onSubmit={(e) => void handleTargetedGmailSubmit(e)} className="space-y-3.5">
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <label
@@ -659,7 +659,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                     )}
                   </div>
 
-                  <div className="mt-2 relative">
+                  <div className="mt-1.5 relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       ref={emailInputRef}
@@ -676,7 +676,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                       onBlur={() => setTouched(true)}
                       placeholder="yourname@gmail.com"
                       aria-describedby={`gmail-drive-note-${mode}`}
-                      className={`w-full min-h-[46px] rounded-xl border bg-slate-50 dark:bg-[#06070C]/90 pl-10 pr-3.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 ${
+                      className={`w-full min-h-[44px] py-2.5 rounded-xl border bg-slate-50 dark:bg-[#06070C]/90 pl-10 pr-3.5 text-sm font-mono text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus:ring-2 ${
                         touched && email && !validation.valid
                           ? 'border-amber-500/60 dark:border-amber-500/55 focus:border-amber-500 dark:focus:border-amber-400 focus:ring-amber-500/20'
                           : validation.valid
@@ -686,7 +686,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                     />
                   </div>
 
-                  <div id={`gmail-drive-note-${mode}`} className="mt-2 space-y-1.5">
+                  <div id={`gmail-drive-note-${mode}`} className="mt-1.5 space-y-1">
                     {email.length > 0 && (touched || validation.valid) && validation.message && (
                       <p
                         className={`text-[11px] leading-relaxed ${
@@ -719,7 +719,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                   whileHover={{ y: -1 }}
                   whileTap={{ scale: 0.99 }}
                   disabled={busy}
-                  className="w-full min-h-[46px] rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
+                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-[#04100B] font-semibold text-sm px-4 flex items-center justify-center gap-2 shadow-[0_12px_36px_rgba(16,185,129,0.28)] transition-all disabled:opacity-50"
                 >
                   <span>
                     {busyMode === 'gmail'
@@ -734,7 +734,7 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
                 </motion.button>
 
                 {!needsEmailConfirm && (
-                  <div className="pt-1 text-center">
+                  <div className="pt-0.5 text-center">
                     <button
                       type="button"
                       disabled={busy}

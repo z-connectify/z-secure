@@ -200,35 +200,42 @@ export const VaultDashboardPage: React.FC = () => {
   } | null>(null);
 
   // Sync deep-link query params from Spotlight Search / Sidebar / Health Popover
-  useEffect(() => {
-    const tabParam = searchParams.get('tab');
-    const qParam = searchParams.get('q');
-    const addParam = searchParams.get('add');
-    let mutated = false;
+  const tabParam = searchParams.get('tab');
+  const qParam = searchParams.get('q');
+  const addParam = searchParams.get('add');
+  const hasDeepLink = Boolean(
+    (tabParam && ['all', 'account', 'card', 'login', 'note'].includes(tabParam)) ||
+      qParam !== null ||
+      (addParam && ['account', 'card', 'login', 'note'].includes(addParam))
+  );
+  const deepLinkKey = hasDeepLink ? `${tabParam ?? ''}|${qParam ?? ''}|${addParam ?? ''}` : '';
+  const [lastDeepLinkKey, setLastDeepLinkKey] = useState('');
 
+  if (hasDeepLink && deepLinkKey !== lastDeepLinkKey) {
+    setLastDeepLinkKey(deepLinkKey);
     if (tabParam && ['all', 'account', 'card', 'login', 'note'].includes(tabParam)) {
       setActiveTab(tabParam as DashboardTab);
-      mutated = true;
     }
     if (qParam !== null) {
       setSearchQuery(qParam);
-      mutated = true;
     }
     if (addParam && ['account', 'card', 'login', 'note'].includes(addParam)) {
       setEditingItem(null);
       setModalKind(addParam as VaultItemKind);
       setModalOpen(true);
-      mutated = true;
     }
+  } else if (!hasDeepLink && lastDeepLinkKey !== '') {
+    setLastDeepLinkKey('');
+  }
 
-    if (mutated) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('tab');
-      next.delete('q');
-      next.delete('add');
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
+  useEffect(() => {
+    if (!hasDeepLink) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('tab');
+    next.delete('q');
+    next.delete('add');
+    setSearchParams(next, { replace: true });
+  }, [hasDeepLink, searchParams, setSearchParams]);
 
   // Automatically re-mask any revealed secret exactly at its 15-second expiry
   useEffect(() => {
@@ -994,7 +1001,7 @@ export const VaultDashboardPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => openAddModal(activeTab === 'all' ? 'account' : activeTab)}
+          onClick={() => openAddModal('account')}
           className="min-h-[44px] px-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -1206,6 +1213,7 @@ export const VaultDashboardPage: React.FC = () => {
         onClose={() => {
           setModalOpen(false);
           setEditingItem(null);
+          setModalKind('account');
         }}
         onSave={handleSaveItem}
       />

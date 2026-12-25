@@ -79,18 +79,22 @@ export const CardsListPage: React.FC = () => {
       {/* Masked Card Credential Inspection Modal */}
       {selectedCard && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
           aria-labelledby="inspect-card-title"
+          onClick={() => setSelectedCard(null)}
         >
-          <div className="w-full max-w-md rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#10141D] p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 id="inspect-card-title" className="font-display text-lg font-semibold">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[440px] max-h-[92dvh] rounded-2xl border border-slate-200 dark:border-white/[0.12] bg-white dark:bg-[#0E1525] shadow-2xl overflow-hidden flex flex-col p-4 sm:p-5"
+          >
+            <div className="flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 id="inspect-card-title" className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                   {selectedCard.nickname}
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {selectedCard.cardType} · {selectedCard.network} · {selectedCard.cardholderName}
                 </p>
               </div>
@@ -98,22 +102,22 @@ export const CardsListPage: React.FC = () => {
                 type="button"
                 onClick={() => setSelectedCard(null)}
                 aria-label="Close card details"
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-500"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.07] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-3 flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               <SensitiveFieldRow
                 label="Card Number"
                 value={selectedCard.cardNumber}
                 maskedPreview={`•••• •••• •••• ${selectedCard.last4}`}
                 onCopy={(l, v) => void copySensitiveWithAutoClear(l, v)}
               />
-              <div className="py-3.5 border-b border-slate-200/80 dark:border-white/8 flex items-center justify-between text-sm">
+              <div className="py-3 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between text-sm">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Expiry</span>
-                <span className="font-mono tabular-nums">
+                <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {String(selectedCard.expiryMonth).padStart(2, '0')}/{selectedCard.expiryYear}
                 </span>
               </div>
@@ -134,17 +138,17 @@ export const CardsListPage: React.FC = () => {
                 />
               )}
               {selectedCard.notes && (
-                <p className="mt-3 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
                   {selectedCard.notes}
                 </p>
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-end gap-3">
+            <div className="mt-4 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setSelectedCard(null)}
-                className="min-h-[44px] px-4 rounded-[10px] border border-slate-200 dark:border-white/10 text-sm font-medium"
+                className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-white/[0.12] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.06]"
               >
                 Close
               </button>
@@ -155,7 +159,7 @@ export const CardsListPage: React.FC = () => {
                   setSelectedCard(null);
                   navigate(`/vault/cards/${cid}/edit`);
                 }}
-                className="min-h-[44px] px-4 rounded-[10px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium"
+                className="min-h-[40px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
               >
                 Edit Card
               </button>
