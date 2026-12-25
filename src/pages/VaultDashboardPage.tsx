@@ -41,12 +41,23 @@ export const VaultDashboardPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'stack' | 'grid' | 'list'>(getInitialViewMode);
   const [focusedStackId, setFocusedStackId] = useState<string | null>(null);
 
-  const accounts = useMemo(() => vaultPayload?.accounts ?? [], [vaultPayload?.accounts]);
-  const cards = useMemo(() => vaultPayload?.cards ?? [], [vaultPayload?.cards]);
+  const rawAccounts = vaultPayload?.accounts;
+  const rawCards = vaultPayload?.cards;
+  const rawRecent = vaultPayload?.recentlyAccessed;
 
+  const accounts = useMemo(
+    () => (Array.isArray(rawAccounts) ? rawAccounts : []),
+    [rawAccounts]
+  );
+  const cards = useMemo(
+    () => (Array.isArray(rawCards) ? rawCards : []),
+    [rawCards]
+  );
+
+  const expiryReminderDays = vaultPayload?.settings?.expiryReminderDays ?? 60;
   const expiryReminders = useMemo(
-    () => computeCardExpiryReminders(cards, vaultPayload?.settings.expiryReminderDays ?? 60),
-    [cards, vaultPayload?.settings.expiryReminderDays]
+    () => computeCardExpiryReminders(cards, expiryReminderDays),
+    [cards, expiryReminderDays]
   );
 
   // Privacy-safe search: strictly excludes loginPassword, transactionCredential, CVV, PIN
@@ -58,24 +69,26 @@ export const VaultDashboardPage: React.FC = () => {
       .filter((acc) => (favoritesOnly ? acc.isFavorite : true))
       .filter((acc) => {
         if (!q) return true;
-        const last4 = acc.accountNumber.replace(/\s+/g, '').slice(-4);
+        const last4 = (acc.accountNumber ?? '').replace(/\s+/g, '').slice(-4);
+        const tags = Array.isArray(acc.tags) ? acc.tags : [];
         return (
-          acc.bankName.toLowerCase().includes(q) ||
-          acc.nickname.toLowerCase().includes(q) ||
-          acc.accountHolderName.toLowerCase().includes(q) ||
-          acc.branchName.toLowerCase().includes(q) ||
-          acc.ifscCode.toLowerCase().includes(q) ||
-          acc.category.toLowerCase().includes(q) ||
+          (acc.bankName ?? '').toLowerCase().includes(q) ||
+          (acc.nickname ?? '').toLowerCase().includes(q) ||
+          (acc.accountHolderName ?? '').toLowerCase().includes(q) ||
+          (acc.branchName ?? '').toLowerCase().includes(q) ||
+          (acc.ifscCode ?? '').toLowerCase().includes(q) ||
+          (acc.category ?? '').toLowerCase().includes(q) ||
           last4.includes(q) ||
-          acc.tags.some((t) => t.toLowerCase().includes(q))
+          tags.some((t) => (t ?? '').toLowerCase().includes(q))
         );
       })
       .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite));
   }, [accounts, categoryFilter, favoritesOnly, searchQuery, showArchived]);
 
   const recentItems = useMemo(() => {
-    if (!vaultPayload) return [];
-    return vaultPayload.recentlyAccessed
+    const recent = Array.isArray(rawRecent) ? rawRecent : [];
+    if (recent.length === 0) return [];
+    return recent
       .map((entry) => {
         if (entry.itemType === 'account') {
           const acc = accounts.find((a) => a.id === entry.itemId);
@@ -83,7 +96,7 @@ export const VaultDashboardPage: React.FC = () => {
             ? {
                 id: acc.id,
                 title: acc.nickname || acc.bankName,
-                subtitle: `${acc.bankName} · ${maskAccountNumber(acc.accountNumber)}`,
+                subtitle: `${acc.bankName} · ${maskAccountNumber(acc.accountNumber ?? '')}`,
                 to: `/vault/accounts/${acc.id}`,
                 accessedAt: entry.accessedAt,
               }
@@ -102,7 +115,7 @@ export const VaultDashboardPage: React.FC = () => {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .slice(0, 4);
-  }, [accounts, cards, vaultPayload]);
+  }, [accounts, cards, rawRecent]);
 
   const healthInfo = getHealthPresentation(diagnostics.health);
   const HealthIcon = healthInfo.Icon;
@@ -204,12 +217,15 @@ export const VaultDashboardPage: React.FC = () => {
             {healthInfo.label}
           </p>
           <p className="mt-1 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums truncate">
-            {diagnostics.lastConfirmedSyncAt
-              ? `Synced ${new Date(diagnostics.lastConfirmedSyncAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}`
-              : 'Local encrypted only'}
+            {(() => {
+              if (!diagnostics.lastConfirmedSyncAt) return 'Local encrypted only';
+              const d = new Date(diagnostics.lastConfirmedSyncAt);
+              if (Number.isNaN(d.getTime())) return 'Recently synced';
+              return `Synced ${d.toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}`;
+            })()}
           </p>
         </Link>
       </div>
@@ -444,7 +460,7 @@ export const VaultDashboardPage: React.FC = () => {
           layout
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
         >
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence initial={false} mode="popLayout">
             {filteredAccounts.map((acc) => (
               <motion.div
                 key={acc.id}

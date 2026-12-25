@@ -1,4 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { User } from 'firebase/auth';
 import {
   checkIsVerifiedAdmin,
@@ -190,6 +198,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const lastActivityRef = useRef<number>(Date.now());
   const clipboardControllerRef = useRef<ClipboardAutoClearController | null>(null);
   const currentUserRef = useRef<User | null>(null);
+  const clipboardClearSecondsRef = useRef<number>(30);
+
+  const isVaultActive = Boolean(vaultPayload);
+  const inactivityTimeoutMinutes = vaultPayload?.settings?.inactivityTimeoutMinutes ?? 10;
+  const lockOnTabHidden = vaultPayload?.settings?.lockOnTabHidden ?? true;
+  const clipboardClearSeconds = vaultPayload?.settings?.clipboardClearSeconds ?? 30;
+
+  useEffect(() => {
+    clipboardClearSecondsRef.current = clipboardClearSeconds;
+  }, [clipboardClearSeconds]);
 
   useEffect(() => {
     currentUserRef.current = user;
@@ -273,7 +291,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           hasFocus: () => document.hasFocus(),
         });
       }
-      const clearSec = vaultPayload?.settings.clipboardClearSeconds ?? 30;
+      const clearSec = clipboardClearSecondsRef.current;
       const result = await clipboardControllerRef.current.copyAndScheduleClear(value, clearSec);
       if (result.scheduled) {
         notify(
@@ -284,7 +302,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         notify(`${label} copied to clipboard.`, 'info');
       }
     },
-    [notify, vaultPayload?.settings.clipboardClearSeconds]
+    [notify]
   );
 
   // Sync helper: enforces dual-layer OCC (Firestore syncMeta + Drive vault.json) via SyncManager
@@ -774,11 +792,15 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Inactivity auto-lock & optional visibility lock (CRYPTO-006)
   useEffect(() => {
-    if (!vaultPayload) return;
-    const timeoutMs = vaultPayload.settings.inactivityTimeoutMinutes * 60 * 1000;
+    if (!isVaultActive) return;
+    const safeMinutes =
+      Number.isFinite(inactivityTimeoutMinutes) && inactivityTimeoutMinutes > 0
+        ? inactivityTimeoutMinutes
+        : 10;
+    const timeoutMs = safeMinutes * 60 * 1000;
     const controller = createInactivityLockController({
       timeoutMs,
-      lockOnTabHidden: vaultPayload.settings.lockOnTabHidden,
+      lockOnTabHidden,
       onLock: (reason) => {
         lockVault();
         if (reason === 'inactivity') {
@@ -790,7 +812,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       controller.dispose();
     };
-  }, [lockVault, notify, vaultPayload]);
+  }, [inactivityTimeoutMinutes, isVaultActive, lockOnTabHidden, lockVault, notify]);
 
   const signInGoogle = useCallback(
     async (
@@ -1451,58 +1473,106 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     notify('Remote z-secure folder deleted from Google Drive.', 'info');
   }, [accountKey, notify]);
 
-  return (
-    <VaultContext.Provider
-      value={{
-        authReady,
-        user,
-        isAdmin,
-        accountKey,
-        hasVault: Boolean(envelope),
-        isLoadingVault,
-        isUnlocked: Boolean(vaultPayload && cryptoSessionRef.current),
-        envelope,
-        vaultPayload,
-        throttle,
-        driveOwnerEmail,
-        hasDriveToken,
-        drivePermissionDenied,
-        pendingEmailDriveLink,
-        hasSeparateGisDriveAuth: hasSeparateGisClientId(),
-        diagnostics,
-        driveBackups,
-        conflictRemoteEnvelope,
-        toasts,
-        notify,
-        dismissToast,
-        copySensitiveWithAutoClear,
-        signInGoogle,
-        grantDrivePermission,
-        linkDriveForEmailUser,
-        requestEmailLink,
-        finishEmailLink,
-        signOut,
-        connectDrive,
-        disconnectDrive,
-        initializeVault,
-        unlockWithSecret,
-        unlockWithRecovery,
-        lockVault,
-        commitVaultUpdate,
-        recordItemAccess,
-        changeCredential,
-        rotateVaultMek,
-        restoreFromEnvelope,
-        retrySync,
-        resolveConflict,
-        refreshDriveHealth,
-        wipeLocalCache,
-        deleteRemoteVault,
-      }}
-    >
-      {children}
-    </VaultContext.Provider>
+  const hasVault = Boolean(envelope);
+  const isUnlocked = Boolean(vaultPayload && cryptoSessionRef.current);
+  const hasSeparateGisDriveAuth = hasSeparateGisClientId();
+
+  const contextValue = useMemo<VaultContextValue>(
+    () => ({
+      authReady,
+      user,
+      isAdmin,
+      accountKey,
+      hasVault,
+      isLoadingVault,
+      isUnlocked,
+      envelope,
+      vaultPayload,
+      throttle,
+      driveOwnerEmail,
+      hasDriveToken,
+      drivePermissionDenied,
+      pendingEmailDriveLink,
+      hasSeparateGisDriveAuth,
+      diagnostics,
+      driveBackups,
+      conflictRemoteEnvelope,
+      toasts,
+      notify,
+      dismissToast,
+      copySensitiveWithAutoClear,
+      signInGoogle,
+      grantDrivePermission,
+      linkDriveForEmailUser,
+      requestEmailLink,
+      finishEmailLink,
+      signOut,
+      connectDrive,
+      disconnectDrive,
+      initializeVault,
+      unlockWithSecret,
+      unlockWithRecovery,
+      lockVault,
+      commitVaultUpdate,
+      recordItemAccess,
+      changeCredential,
+      rotateVaultMek,
+      restoreFromEnvelope,
+      retrySync,
+      resolveConflict,
+      refreshDriveHealth,
+      wipeLocalCache,
+      deleteRemoteVault,
+    }),
+    [
+      accountKey,
+      authReady,
+      changeCredential,
+      commitVaultUpdate,
+      conflictRemoteEnvelope,
+      connectDrive,
+      copySensitiveWithAutoClear,
+      deleteRemoteVault,
+      diagnostics,
+      disconnectDrive,
+      dismissToast,
+      driveBackups,
+      driveOwnerEmail,
+      drivePermissionDenied,
+      envelope,
+      finishEmailLink,
+      grantDrivePermission,
+      hasDriveToken,
+      hasSeparateGisDriveAuth,
+      hasVault,
+      initializeVault,
+      isAdmin,
+      isLoadingVault,
+      isUnlocked,
+      linkDriveForEmailUser,
+      lockVault,
+      notify,
+      pendingEmailDriveLink,
+      recordItemAccess,
+      refreshDriveHealth,
+      requestEmailLink,
+      resolveConflict,
+      restoreFromEnvelope,
+      retrySync,
+      rotateVaultMek,
+      signInGoogle,
+      signOut,
+      throttle,
+      toasts,
+      unlockWithRecovery,
+      unlockWithSecret,
+      user,
+      vaultPayload,
+      wipeLocalCache,
+    ]
   );
+
+  return <VaultContext.Provider value={contextValue}>{children}</VaultContext.Provider>;
 };
 
 export function useVault(): VaultContextValue {

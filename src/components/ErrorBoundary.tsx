@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Download, Lock, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Download, Lock, RefreshCw } from 'lucide-react';
 import { triggerEncryptedBackupDownload } from '../services/backupService';
 import { getAllLocalEncryptedVaults } from '../services/indexedDbService';
+import { formatBoundaryError } from '../utils/sanitizeError';
 import type { EncryptedVaultEnvelope } from '../types/vault';
 
 interface CrashRecoveryFallbackProps {
   scope: 'global' | 'route';
+  errorSummary?: string | null;
   onExportEncrypted: () => Promise<string | null>;
   onRetry?: () => void;
   onLock?: () => void;
@@ -13,15 +15,33 @@ interface CrashRecoveryFallbackProps {
 
 const CrashRecoveryFallback: React.FC<CrashRecoveryFallbackProps> = ({
   scope,
+  errorSummary,
   onExportEncrypted,
   onRetry,
   onLock,
 }) => {
   const [exporting, setExporting] = useState(false);
+  const [copiedError, setCopiedError] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [exportMessage, setExportMessage] = useState<{
     tone: 'success' | 'info';
     text: string;
   } | null>(null);
+
+  const handleCopyError = async () => {
+    if (!errorSummary) return;
+    setCopyFailed(false);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(errorSummary);
+      setCopiedError(true);
+      window.setTimeout(() => setCopiedError(false), 2000);
+    } catch {
+      setCopyFailed(true);
+    }
+  };
 
   const handleExport = async () => {
     if (exporting) return;
@@ -69,9 +89,48 @@ const CrashRecoveryFallback: React.FC<CrashRecoveryFallbackProps> = ({
         </h1>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
           {scope === 'global'
-            ? 'An unexpected error interrupted z-secure. For your privacy, no secrets or stack traces are displayed. You can safely download your raw encrypted vault backup before reloading.'
+            ? 'An unexpected error interrupted z-secure. For your privacy, secrets, emails, tokens, and stack traces are automatically stripped. You can safely download your raw encrypted vault backup before reloading.'
             : 'Your vault navigation and encrypted data remain intact. You can export your raw encrypted backup, retry this screen, or lock your vault.'}
         </p>
+
+        {errorSummary && (
+          <div
+            role="region"
+            aria-label="Diagnostic error message"
+            className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-left space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                Temporary diagnostic · secrets stripped
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyError()}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-600/25 dark:border-amber-400/25 text-[11px] font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-500/15 transition-colors whitespace-nowrap shrink-0"
+              >
+                {copiedError ? (
+                  <>
+                    <Check className="w-3 h-3" aria-hidden="true" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    Copy error message
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="font-mono text-xs text-amber-950 dark:text-amber-100 break-words leading-snug select-text">
+              {errorSummary}
+            </p>
+            {copyFailed && (
+              <p className="text-[11px] text-amber-800/90 dark:text-amber-200/90">
+                Clipboard unavailable — select the message above to copy manually.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
@@ -153,6 +212,7 @@ async function exportLatestRawEncryptedVaultFromIdb(): Promise<string | null> {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  errorSummary: string | null;
 }
 
 export class AppErrorBoundary extends React.Component<
@@ -161,11 +221,11 @@ export class AppErrorBoundary extends React.Component<
 > {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorSummary: null };
   }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { hasError: true, errorSummary: formatBoundaryError(error) };
   }
 
   componentDidCatch(): void {
@@ -177,6 +237,7 @@ export class AppErrorBoundary extends React.Component<
       return (
         <CrashRecoveryFallback
           scope="global"
+          errorSummary={this.state.errorSummary}
           onExportEncrypted={exportLatestRawEncryptedVaultFromIdb}
         />
       );
@@ -198,16 +259,16 @@ export class VaultRouteErrorBoundary extends React.Component<
 > {
   constructor(props: VaultRouteErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorSummary: null };
   }
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { hasError: true, errorSummary: formatBoundaryError(error) };
   }
 
   componentDidUpdate(prevProps: VaultRouteErrorBoundaryProps): void {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
+      this.setState({ hasError: false, errorSummary: null });
     }
   }
 
@@ -227,8 +288,9 @@ export class VaultRouteErrorBoundary extends React.Component<
       return (
         <CrashRecoveryFallback
           scope="route"
+          errorSummary={this.state.errorSummary}
           onExportEncrypted={this.handleExport}
-          onRetry={() => this.setState({ hasError: false })}
+          onRetry={() => this.setState({ hasError: false, errorSummary: null })}
           onLock={this.props.onLockVault}
         />
       );
