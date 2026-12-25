@@ -2,7 +2,7 @@
   "entities": {
     "Member": {
       "title": "Member",
-      "description": "Minimal public-safe member directory record storing only display name and join timestamp.",
+      "description": "Non-sensitive member directory record storing only display name, verified email, join/activity timestamps, and account status. Zero banking data or vault contents.",
       "type": "object",
       "properties": {
         "displayName": {
@@ -12,10 +12,31 @@
           "maxLength": 80,
           "pattern": "^[^\\x00-\\x1F\\x7F]*\\S[^\\x00-\\x1F\\x7F]*$"
         },
+        "email": {
+          "type": "string",
+          "description": "Verified account email shown only to the owner and verified admin.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member account was created."
+        },
         "joinedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the member joined z-secure."
+          "description": "Immutable server timestamp when the member joined z-secure."
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the member's most recent login/session activity."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"],
+          "description": "High-level account directory status."
         }
       },
       "required": ["displayName", "joinedAt"]
@@ -64,7 +85,7 @@
   "firestore": {
     "/members/{uid}": {
       "schema": { "$ref": "Member" },
-      "description": "Minimal member directory documents keyed by Firebase Auth UID. Contains zero banking credentials, encryption keys, or emails."
+      "description": "Non-sensitive member directory documents keyed by Firebase Auth UID. Contains zero banking credentials, cards, recovery keys, encryption keys, or Drive vault contents."
     },
     "/admins/{uid}": {
       "schema": { "$ref": "AdminRecord" },

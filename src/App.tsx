@@ -62,21 +62,11 @@ const RequireUnlockedVault: React.FC = () => {
 };
 
 const AdminRouteWrapper: React.FC = () => {
-  const { authReady, isAdmin, user, isUnlocked } = useVault();
+  const { authReady, isAdmin, user } = useVault();
   if (!authReady) return <FullScreenLoader message="Verifying access..." />;
-  if (!user || !user.emailVerified || !isAdmin) {
-    return <AdminPage />;
-  }
-  if (isUnlocked) {
-    return <VaultShell />;
-  }
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#07090E] text-slate-900 dark:text-slate-100">
-      <div className="max-w-[1120px] mx-auto px-4 sm:px-6 py-8">
-        <AdminPage />
-      </div>
-    </div>
-  );
+  if (!user) return <Navigate to="/" replace />;
+  if (!user.emailVerified || !isAdmin) return <Navigate to="/vault" replace />;
+  return <AdminPage />;
 };
 
 const AppShell: React.FC = () => {

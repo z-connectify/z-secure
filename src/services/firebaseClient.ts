@@ -703,22 +703,54 @@ export async function signOutAll(): Promise<void> {
 }
 
 /**
- * Upserts minimal privacy-safe member directory document: { displayName, joinedAt }.
- * Zero banking data, credentials, emails, or encryption keys are ever stored in Firestore.
+ * Upserts minimal privacy-safe member directory document:
+ * { displayName, email, createdAt, joinedAt, lastActiveAt, status }.
+ * Strictly ZERO banking data, cards, credentials, recovery keys, or encryption keys.
  */
 export async function ensureMemberDirectoryRecord(user: User): Promise<void> {
   if (!user.emailVerified) return;
   const ref = doc(db, 'members', user.uid);
+  const safeName = (user.displayName || user.email?.split('@')[0] || 'z-secure Member')
+    .trim()
+    .slice(0, 80) || 'z-secure Member';
+  const safeEmail =
+    typeof user.email === 'string' && user.email.trim().length >= 3 && user.email.trim().length <= 254
+      ? user.email.trim()
+      : null;
+
   try {
     const snap = await getDoc(ref);
     if (!snap.exists()) {
-      const safeName = (user.displayName || user.email?.split('@')[0] || 'z-secure Member')
-        .trim()
-        .slice(0, 80);
-      await setDoc(ref, {
-        displayName: safeName || 'z-secure Member',
+      const payload: Record<string, unknown> = {
+        displayName: safeName,
         joinedAt: serverTimestamp(),
-      });
+        createdAt: serverTimestamp(),
+        lastActiveAt: serverTimestamp(),
+        status: 'active',
+      };
+      if (safeEmail) {
+        payload.email = safeEmail;
+      }
+      await setDoc(ref, payload);
+    } else {
+      const existingData = snap.data();
+      const patch: Record<string, unknown> = {
+        lastActiveAt: serverTimestamp(),
+        status: 'active',
+      };
+      if (!('createdAt' in existingData) && existingData.joinedAt) {
+        patch.createdAt = existingData.joinedAt;
+      }
+      if (safeEmail && existingData.email !== safeEmail) {
+        patch.email = safeEmail;
+      }
+      if (
+        typeof existingData.displayName !== 'string' ||
+        existingData.displayName.trim().length === 0
+      ) {
+        patch.displayName = safeName;
+      }
+      await updateDoc(ref, patch);
     }
   } catch {
     // Do not block sign-in if transient offline; avoid logging raw messages or account metadata
@@ -746,9 +778,19 @@ export async function deleteMemberRecord(uid: string): Promise<void> {
   }
 }
 
+export function isDesignatedAdminGoogleUser(user: User | null): boolean {
+  if (!user || !user.emailVerified) return false;
+  const isGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
+  return isGoogleProvider && user.email?.toLowerCase() === DESIGNATED_ADMIN_EMAIL;
+}
+
 export async function checkIsVerifiedAdmin(user: User | null): Promise<boolean> {
   if (!user || !user.emailVerified) return false;
-  // Check server-provisioned admins/{uid} document first
+  // Immediate match for designated verified admin email matching firestore.rules
+  if (user.email?.toLowerCase() === DESIGNATED_ADMIN_EMAIL) {
+    return true;
+  }
+  // Check server-provisioned admins/{uid} document
   try {
     const adminSnap = await getDoc(doc(db, 'admins', user.uid));
     if (adminSnap.exists() && adminSnap.data()?.role === 'admin') {
@@ -757,9 +799,7 @@ export async function checkIsVerifiedAdmin(user: User | null): Promise<boolean> 
   } catch {
     // Expected when non-admin or document absent
   }
-  // Fallback bootstrap check matching firestore.rules: verified Google sign-in for designated admin
-  const isGoogleProvider = user.providerData.some((p) => p.providerId === 'google.com');
-  return isGoogleProvider && user.email?.toLowerCase() === DESIGNATED_ADMIN_EMAIL;
+  return false;
 }
 
 export async function fetchAdminMemberCount(): Promise<number> {
@@ -792,13 +832,23 @@ export async function fetchAdminMembersPage(
     const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
     const rows: MemberDirectoryRow[] = pageDocs.map((d) => {
       const data = d.data();
-      const rawJoined = data.joinedAt;
+      const rawJoined = data.createdAt ?? data.joinedAt;
       const joinedDate =
-        rawJoined && typeof rawJoined.toDate === 'function' ? rawJoined.toDate() : null;
+        rawJoined && typeof rawJoined.toDate === 'function' ? (rawJoined.toDate() as Date) : null;
+      const rawLastActive = data.lastActiveAt ?? data.createdAt ?? data.joinedAt;
+      const lastActiveDate =
+        rawLastActive && typeof rawLastActive.toDate === 'function'
+          ? (rawLastActive.toDate() as Date)
+          : joinedDate;
+      const status: 'active' | 'inactive' =
+        data.status === 'inactive' ? 'inactive' : 'active';
       return {
         uid: d.id,
         displayName: typeof data.displayName === 'string' ? data.displayName : 'Member',
+        email: typeof data.email === 'string' ? data.email : null,
         joinedAt: joinedDate,
+        lastActiveAt: lastActiveDate,
+        status,
       };
     });
     return {

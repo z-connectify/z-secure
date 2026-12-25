@@ -255,7 +255,10 @@ export interface VerifiedBankEntry {
 export interface MemberDirectoryRow {
   uid: string;
   displayName: string;
+  email: string | null;
   joinedAt: Date | null;
+  lastActiveAt: Date | null;
+  status: 'active' | 'inactive';
 }
 
 export const DEFAULT_VAULT_SETTINGS: VaultEncryptedSettings = {

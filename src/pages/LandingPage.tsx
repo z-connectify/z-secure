@@ -291,18 +291,20 @@ const HeroCardShowcase: React.FC = () => {
 };
 
 export const LandingPage: React.FC = () => {
-  const { user, hasVault } = useVault();
+  const { user, isAdmin, hasVault, isUnlocked } = useVault();
   const navigate = useNavigate();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const architectureRef = useRef<HTMLElement | null>(null);
 
-  const primaryCtaLabel = user ? 'Open Vault' : 'Launch Vault';
+  const primaryCtaLabel = isAdmin ? 'Open Admin Panel' : user ? 'Open Vault' : 'Launch Vault';
 
   const handleLaunchVault = () => {
-    if (user) {
-      navigate(hasVault ? '/vault' : '/onboarding');
+    if (isAdmin) {
+      navigate('/admin');
+    } else if (user) {
+      navigate(isUnlocked ? '/vault' : hasVault ? '/unlock' : '/onboarding');
     } else {
       setAuthModalOpen(true);
     }

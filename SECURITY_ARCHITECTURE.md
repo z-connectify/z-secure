@@ -136,72 +136,20 @@ All cryptographic operations execute strictly via the browser **Web Crypto API (
 
 ### 5.1 Data Minimization Invariant
 Firestore stores **ZERO** banking credentials, card numbers, PINs, encryption keys, recovery keys, or vault ciphertexts.
-- `members/{uid}`: `{ displayName: string (1–80 chars), joinedAt: timestamp }`
+- `members/{uid}`: `{ displayName: string (1–80 chars), email?: string (<=254), createdAt?: timestamp, joinedAt: timestamp, lastActiveAt?: timestamp, status?: 'active' | 'inactive' }`
 - `admins/{uid}`: `{ role: 'admin', provisionedAt: timestamp }` (strictly unwritable from client: `allow write: if false;`)
+- `syncMeta/{uid}`: `{ version: int (>=1), updatedAt: timestamp }` (owner-only optimistic concurrency pointer)
 
-### 5.2 Hardened `firestore.rules` Specification (`AUD-04`)
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isEmailVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
-    function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && !id.matches('.*[/\\\\].*');
-    }
-
-    function isAdmin() {
-      return isEmailVerified() && (
-        (
-          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
-        )
-        || (
-          request.auth.token.email == 'avijit.connectify@gmail.com'
-          && request.auth.token.firebase.sign_in_provider == 'google.com'
-        )
-      );
-    }
-
-    function isValidMember(data) {
-      return data.keys().hasAll(['displayName', 'joinedAt'])
-        && data.keys().hasOnly(['displayName', 'joinedAt'])
-        && data.displayName is string
-        && data.displayName.size() >= 1
-        && data.displayName.size() <= 80
-        && data.joinedAt is timestamp;
-    }
-
-    match /members/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isEmailVerified() && isValidId(uid) && request.auth.uid == uid
-        && isValidMember(request.resource.data)
-        && request.resource.data.joinedAt == request.time;
-      allow update: if isEmailVerified() && isValidId(uid) && request.auth.uid == uid
-        && isValidMember(request.resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName'])
-        && request.resource.data.joinedAt == resource.data.joinedAt;
-      allow delete: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
-    }
-
-    match /admins/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
-      allow list, create, update, delete: if false;
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-```
+### 5.2 Hardened `firestore.rules` Summary (`AUD-04`)
+- Global default-deny catch-all (`allow read, write: if false;`).
+- `isAdmin()`: `request.auth != null && request.auth.token.email_verified == true` AND either `admins/{uid}.role == 'admin'` OR `request.auth.token.email == 'avijit.connectify@gmail.com'`.
+- `members/{uid}`:
+  - `get`: verified owner or verified admin.
+  - `list`: verified admin only (powers Admin Console analytics & user directory).
+  - `create` / `update`: verified owner only, strictly allowlisted to `['displayName', 'email', 'createdAt', 'joinedAt', 'lastActiveAt', 'status']` with immutable `joinedAt` and `createdAt`, server-timestamp checks, and email-token matching.
+  - `delete`: verified owner or verified admin.
+- `syncMeta/{uid}`: verified owner only (`get`, `create`, strictly monotonic `update`, `delete`); `list` denied.
+- `admins/{uid}`: verified owner `get` only; `list`, `create`, `update`, `delete` denied.
 - **Enforcement Guarantee**: Even if a malicious user bypasses client routing to visit `/admin` or calls Firestore directly, `list /members` and writes to `admins/{uid}` are independently denied by Firestore.
 
 ---

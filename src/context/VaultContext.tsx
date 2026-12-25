@@ -14,10 +14,12 @@ import {
   commitSyncMetaVersion,
   completePasswordlessEmailLink,
   connectOrSwitchGoogleDrive,
+  ensureMemberDirectoryRecord,
   fetchSyncMeta,
   getInMemoryDriveOwnerEmail,
   getInMemoryDriveToken,
   hasSeparateGisClientId,
+  isDesignatedAdminGoogleUser,
   linkGoogleDriveForCurrentUser,
   sendPasswordlessEmailLink,
   signInWithGoogle,
@@ -199,6 +201,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const clipboardControllerRef = useRef<ClipboardAutoClearController | null>(null);
   const currentUserRef = useRef<User | null>(null);
   const clipboardClearSecondsRef = useRef<number>(30);
+  const lastActivityRecordedUidRef = useRef<string | null>(null);
 
   const isVaultActive = Boolean(vaultPayload);
   const inactivityTimeoutMinutes = vaultPayload?.settings?.inactivityTimeoutMinutes ?? 10;
@@ -572,6 +575,11 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const adminFlag = await checkIsVerifiedAdmin(fbUser);
       setIsAdmin(adminFlag);
 
+      if (fbUser.emailVerified && lastActivityRecordedUidRef.current !== fbUser.uid) {
+        lastActivityRecordedUidRef.current = fbUser.uid;
+        void ensureMemberDirectoryRecord(fbUser);
+      }
+
       const memToken = getInMemoryDriveToken();
       const memDriveEmail = getInMemoryDriveOwnerEmail();
       setHasDriveToken(Boolean(memToken));
@@ -834,8 +842,13 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       if (!res.drivePermissionGranted) {
         setHasDriveToken(false);
-        setDrivePermissionDenied(true);
+        const isDesignatedAdmin = isDesignatedAdminGoogleUser(res.user);
+        setDrivePermissionDenied(!isDesignatedAdmin);
         setPendingEmailDriveLink(false);
+        if (isDesignatedAdmin) {
+          await hydrateForUser(res.user);
+          return true;
+        }
         return false;
       }
       setDrivePermissionDenied(false);
@@ -940,6 +953,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const signOut = useCallback(async () => {
+    lastActivityRecordedUidRef.current = null;
     setDrivePermissionDenied(false);
     setPendingEmailDriveLink(false);
     lockVault();

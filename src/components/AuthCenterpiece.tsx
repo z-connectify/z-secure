@@ -14,7 +14,11 @@ import {
   X,
 } from 'lucide-react';
 import { useVault } from '../context/VaultContext';
-import { getPendingEmailLinkHint, isCurrentUrlEmailLink } from '../services/firebaseClient';
+import {
+  getPendingEmailLinkHint,
+  isCurrentUrlEmailLink,
+  isDesignatedAdminGoogleUser,
+} from '../services/firebaseClient';
 import { applySmartGmailAutocomplete, validateGoogleEmail } from '../utils/gmailAuth';
 
 interface AuthCenterpieceProps {
@@ -34,7 +38,9 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
 }) => {
   const {
     user,
+    isAdmin,
     hasVault,
+    isUnlocked,
     drivePermissionDenied,
     pendingEmailDriveLink,
     signInGoogle,
@@ -67,26 +73,31 @@ export const AuthCenterpiece: React.FC<AuthCenterpieceProps> = ({
   const validation = useMemo(() => validateGoogleEmail(email), [email]);
   const busy = busyMode !== null;
 
+  const isAdminSession = Boolean(isAdmin || isDesignatedAdminGoogleUser(user));
   const isHeldByDriveGate = Boolean(
-    user && (drivePermissionDenied || pendingEmailDriveLink || driveDeniedWarning)
+    user &&
+      !isAdminSession &&
+      (drivePermissionDenied || pendingEmailDriveLink || driveDeniedWarning)
   );
 
   useEffect(() => {
-    if (
-      user &&
-      !drivePermissionDenied &&
-      !pendingEmailDriveLink &&
-      !driveDeniedWarning &&
-      !isCompletingLink
-    ) {
+    if (!user || isCompletingLink) return;
+    if (isAdminSession) {
       onClose?.();
-      navigate(hasVault ? '/unlock' : '/onboarding', { replace: true });
+      navigate('/admin', { replace: true });
+      return;
+    }
+    if (!drivePermissionDenied && !pendingEmailDriveLink && !driveDeniedWarning) {
+      onClose?.();
+      navigate(isUnlocked ? '/vault' : hasVault ? '/unlock' : '/onboarding', { replace: true });
     }
   }, [
     driveDeniedWarning,
     drivePermissionDenied,
     hasVault,
+    isAdminSession,
     isCompletingLink,
+    isUnlocked,
     navigate,
     onClose,
     pendingEmailDriveLink,
