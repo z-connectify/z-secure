@@ -177,7 +177,7 @@ export class SyncManager {
           : null;
 
     const online = this.isOnlineFn();
-    this.snapshot = {
+    this.snapshot = Object.freeze({
       indicator: online ? 'synced' : 'offline',
       isOnline: online,
       pendingCount: 0,
@@ -190,7 +190,7 @@ export class SyncManager {
       lastErrorMessage: null,
       crossTabConflictDetected: false,
       remoteTabVersion: null,
-    };
+    });
 
     const createChannel =
       options.channelFactory ??
@@ -242,7 +242,7 @@ export class SyncManager {
       }
     }
     if (!changed) return;
-    this.snapshot = { ...prev, ...patch };
+    this.snapshot = Object.freeze({ ...prev, ...patch });
     this.emit();
   }
 
@@ -417,9 +417,7 @@ export class SyncManager {
 
     if (options?.resetRetries) {
       this.clearRetryTimer();
-      if (this.snapshot.retryAttempt !== 0 || this.snapshot.nextRetryAtIso !== null) {
-        this.snapshot = { ...this.snapshot, retryAttempt: 0, nextRetryAtIso: null };
-      }
+      this.update({ retryAttempt: 0, nextRetryAtIso: null });
     }
 
     if (!this.isOnlineFn()) {

@@ -93,44 +93,42 @@ const CrashRecoveryFallback: React.FC<CrashRecoveryFallbackProps> = ({
             : 'Your vault navigation and encrypted data remain intact. You can export your raw encrypted backup, retry this screen, or lock your vault.'}
         </p>
 
-        {errorSummary && (
-          <div
-            role="region"
-            aria-label="Diagnostic error message"
-            className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-left space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-amber-800 dark:text-amber-200">
-                Temporary diagnostic · secrets stripped
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleCopyError()}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-600/25 dark:border-amber-400/25 text-[11px] font-medium text-amber-900 dark:text-amber-100 hover:bg-amber-500/15 transition-colors whitespace-nowrap shrink-0"
-              >
-                {copiedError ? (
-                  <>
-                    <Check className="w-3 h-3" aria-hidden="true" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3 h-3" aria-hidden="true" />
-                    Copy error message
-                  </>
-                )}
-              </button>
-            </div>
-            <p className="font-mono text-xs text-amber-950 dark:text-amber-100 break-words leading-snug select-text">
-              {errorSummary}
-            </p>
-            {copyFailed && (
-              <p className="text-[11px] text-amber-800/90 dark:text-amber-200/90">
-                Clipboard unavailable — select the message above to copy manually.
-              </p>
-            )}
+        <div
+          role="region"
+          aria-label="Error details"
+          className="mt-4 rounded-xl border border-red-500/35 bg-red-500/10 p-3.5 text-left space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
+              Error details
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyError()}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-red-500/30 text-[11px] font-medium text-red-800 dark:text-red-200 hover:bg-red-500/15 transition-colors whitespace-nowrap shrink-0"
+            >
+              {copiedError ? (
+                <>
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" aria-hidden="true" />
+                  Copy error message
+                </>
+              )}
+            </button>
           </div>
-        )}
+          <p className="font-mono text-xs text-red-950 dark:text-red-100 break-words leading-relaxed select-text">
+            {errorSummary || 'Unknown runtime error.'}
+          </p>
+          {copyFailed && (
+            <p className="text-[11px] text-red-800/90 dark:text-red-200/90">
+              Clipboard unavailable — select the message above to copy manually.
+            </p>
+          )}
+        </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
@@ -225,7 +223,7 @@ export class AppErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
-    return { hasError: true, errorSummary: formatBoundaryError(error) };
+    return { hasError: true, errorSummary: formatBoundaryError(error, 500) };
   }
 
   componentDidCatch(): void {
@@ -263,7 +261,7 @@ export class VaultRouteErrorBoundary extends React.Component<
   }
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
-    return { hasError: true, errorSummary: formatBoundaryError(error) };
+    return { hasError: true, errorSummary: formatBoundaryError(error, 500) };
   }
 
   componentDidUpdate(prevProps: VaultRouteErrorBoundaryProps): void {

@@ -391,6 +391,7 @@ describe('SyncManager state machine, retries, offline queue, and tab coordinatio
     const snap1 = manager.getSnapshot();
     const snap2 = manager.getSnapshot();
     expect(snap1).toBe(snap2);
+    expect(Object.isFrozen(snap1)).toBe(true);
 
     const silentListener = vi.fn();
     const unsubscribe = manager.subscribe(silentListener, { emitCurrent: false });
@@ -408,10 +409,11 @@ describe('SyncManager state machine, retries, offline queue, and tab coordinatio
     expect(manager.getSnapshot()).toBe(snap1);
     expect(silentListener).not.toHaveBeenCalled();
 
-    // Real mutation should allocate a new reference and emit exactly once
+    // Real mutation should allocate a new frozen reference and emit exactly once
     manager.setContextState({ accountKey: 'acct-stable', localVersion: 1 });
     const snap3 = manager.getSnapshot();
     expect(snap3).not.toBe(snap1);
+    expect(Object.isFrozen(snap3)).toBe(true);
     expect(snap3.localVersion).toBe(1);
     expect(silentListener).toHaveBeenCalledTimes(1);
 
